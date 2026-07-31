@@ -9,19 +9,26 @@ interface ProductFormProps {
   onSubmit: (data: Omit<Product, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
 }
 
+export const buildInitialFormData = (
+  initialData?: Partial<Product>
+): Omit<Product, 'id' | 'created_at' | 'updated_at'> => ({
+  name: initialData?.name || '',
+  description: initialData?.description || '',
+  price: initialData?.price || 0,
+  category_id: initialData?.category_id || '',
+  is_available: initialData?.is_available ?? true,
+  // La config de stock doit refléter le produit édité, sinon la sauvegarde l'efface
+  stock_enabled: initialData?.stock_enabled ?? false,
+  stock_quantity: initialData?.stock_quantity ?? 0,
+  stock_variants: initialData?.stock_variants ?? [],
+  image_url: initialData?.image_url || '',
+  display_order: initialData?.display_order || 0,
+});
+
 export const ProductForm = ({ initialData, categories, onCancel, onSubmit }: ProductFormProps) => {
-  const [formData, setFormData] = useState<Omit<Product, 'id' | 'created_at' | 'updated_at'>>({
-    name: initialData?.name || '',
-    description: initialData?.description || '',
-    price: initialData?.price || 0,
-    category_id: initialData?.category_id || '',
-    is_available: initialData?.is_available ?? true,
-    stock_enabled: false, // Désactivé par défaut
-    stock_quantity: 0, // Valeur par défaut
-    stock_variants: [], // Valeur par défaut
-    image_url: initialData?.image_url || '',
-    display_order: initialData?.display_order || 0,
-  });
+  const [formData, setFormData] = useState<Omit<Product, 'id' | 'created_at' | 'updated_at'>>(
+    () => buildInitialFormData(initialData)
+  );
   // Fonctionnalité d'upload d'image supprimée comme demandé
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -118,11 +125,13 @@ export const ProductForm = ({ initialData, categories, onCancel, onSubmit }: Pro
           <select
             id="category_id"
             name="category_id"
+            required
             className="input mt-1 w-full"
             value={formData.category_id || ''}
             onChange={handleChange}
           >
-            <option value="">Aucune catégorie</option>
+            {/* Pas d'option "Aucune catégorie" : un produit sans catégorie devient invisible
+                dans le site et l'admin (jointure INNER sur categories, voir docs/DATABASE.md). */}
             {categories.map(category => (
               <option key={category.id} value={category.id}>
                 {category.name}

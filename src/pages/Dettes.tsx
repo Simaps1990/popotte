@@ -12,6 +12,7 @@ import { orderService } from '../services/orderService';
 import { debtService } from '../services/debtService';
 import { checkDatabaseStructure } from '../lib/supabase';
 import { supabase } from '../lib/supabaseClient';
+import { buildPaypalMeUrl } from '../lib/utils';
 import { useRealTimeSubscriptions, useCacheInvalidation } from '../hooks/useRealTimeSubscriptions';
 
 import { useDebtSubscription } from '../hooks/useDebtSubscription';
@@ -447,7 +448,9 @@ export function Dettes() {
       toast.error("Vous devez être connecté.");
       return;
     }
-    if (debts.length === 0) {
+    // Seules les dettes impayées sont à régler (cohérent avec handleNotifyBulkPayment)
+    const debtsToPay = debts.filter((debt: UserDebt) => debt.status === 'unpaid');
+    if (debtsToPay.length === 0) {
       toast.error('Aucune dette à payer');
       return;
     }
@@ -456,15 +459,12 @@ export function Dettes() {
       // Mise à jour immédiate de l'interface utilisateur
       setProcessingBulkPayment(true);
 
-      // Calculer le montant total des dettes
-      const totalAmount = debts.reduce((sum: number, debt: UserDebt) => sum + debt.amount, 0);
+      // Calculer le montant total des dettes impayées
+      const totalAmount = debtsToPay.reduce((sum: number, debt: UserDebt) => sum + debt.amount, 0);
 
-      // Préparer la description du paiement
-      const description = `Paiement de ${debts.length} dette(s)`;
+      // Lien PayPal.me avec le montant pré-rempli (le motif n'est pas supportable via l'URL)
+      const paypalUrl = buildPaypalMeUrl('popotefor', totalAmount);
 
-      // Créer un tableau d'identifiants de dettes
-      const debtIds = debts.map((debt: UserDebt) => debt.id);
-      
       // Mise à jour instantanée de l'interface utilisateur
       // Afficher immédiatement le bouton de notification
       setPaymentInitiated(true);
@@ -473,7 +473,7 @@ export function Dettes() {
       returnFromPayPalRef.current = true;
       
       // Notification visuelle immédiate
-      toast('Redirection vers le paiement PayPal officiel. Merci d\'indiquer le motif dans PayPal !', { icon: '💸' });
+      toast(`Redirection vers PayPal pour ${totalAmount.toFixed(2)} €. Merci d'indiquer le motif dans PayPal !`, { icon: '💸' });
       
       // Marquer qu'on va vers PayPal pour gérer le retour correctement
       returnFromPayPalRef.current = true;
@@ -484,10 +484,10 @@ export function Dettes() {
       if (isMobile) {
         // Sur mobile, utiliser une redirection directe pour éviter les problèmes de popup
         console.log('📱 Appareil mobile détecté, utilisation de redirection directe vers PayPal');
-        window.location.href = 'https://www.paypal.me/popotefor';
+        window.location.href = paypalUrl;
       } else {
         // Sur desktop, continuer à utiliser l'ouverture dans un nouvel onglet
-        const paypalWindow = window.open('https://www.paypal.me/popotefor', '_blank');
+        const paypalWindow = window.open(paypalUrl, '_blank');
         
         // Après un court délai, rediriger vers notre page de succès personnalisée
         setTimeout(() => {

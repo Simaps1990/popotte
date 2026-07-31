@@ -10,61 +10,9 @@ Ce guide vous explique comment configurer Supabase pour l'application Popotte.
 
 ## 2. Configurer la base de données
 
-1. Allez dans l'éditeur SQL de Supabase
-2. Exécutez le script SQL suivant pour créer les tables nécessaires :
+Le schéma réel (tables, RLS, GRANTs, triggers, fonctions) est documenté et tenu à jour dans **[`docs/DATABASE.md`](docs/DATABASE.md)** — vérifié par introspection directe de la base, pas déduit du code.
 
-```sql
--- Activez les extensions nécessaires
-create extension if not exists "uuid-ossp";
-
--- Table des profils utilisateurs
-create table if not exists public.profiles (
-  id uuid references auth.users on delete cascade not null primary key,
-  username text unique not null,
-  role text not null default 'user' check (role in ('admin', 'user')),
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- Activer RLS sur la table profiles
-alter table public.profiles enable row level security;
-
--- Politiques d'accès pour les profils
-create policy "Les utilisateurs peuvent voir leur propre profil"
-on public.profiles for select
-using (auth.uid() = id);
-
-create policy "Les administrateurs peuvent voir tous les profils"
-on public.profiles for select
-to authenticated
-using (exists (
-  select 1 from public.profiles
-  where id = auth.uid() and role = 'admin'
-));
-
-create policy "Les utilisateurs peuvent mettre à jour leur propre profil"
-on public.profiles for update
-using (auth.uid() = id);
-
--- Fonction pour gérer la création d'un profil après inscription
-create or replace function public.handle_new_user()
-returns trigger as $$
-begin
-  insert into public.profiles (id, username, role)
-  values (
-    new.id,
-    new.raw_user_meta_data->>'username',
-    case when new.email = 'admin@popotte.fr' then 'admin' else 'user' end
-  );
-  return new;
-end;
-$$ language plpgsql security definer;
-
--- Déclencher la création d'un profil après l'inscription
-create or replace trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute procedure public.handle_new_user();
-```
+⚠️ Le SQL qui figurait auparavant dans cette section décrivait un trigger `on_auth_user_created` / `handle_new_user()` censé créer un profil à l'inscription. Ce trigger est bien défini dans `supabase/migrations/20230705180000_initial_schema.sql`, mais **n'existe pas dans la base réelle du projet** — voir [Écart entre les migrations versionnées et l'état réel](docs/DATABASE.md#écart-entre-les-migrations-versionnées-et-létat-réel). Pour appliquer le schéma sur une nouvelle instance Supabase, exécutez les fichiers de `supabase/migrations/` dans l'ordre chronologique de leur nom, puis vérifiez chaque trigger/fonction attendu directement dans le SQL Editor plutôt que de supposer qu'une migration a été appliquée.
 
 ## 3. Configurer l'authentification
 
@@ -76,59 +24,13 @@ create or replace trigger on_auth_user_created
 
 ## 4. Créer l'utilisateur administrateur
 
-Exécutez ce script SQL dans l'éditeur SQL pour créer un utilisateur administrateur :
+Ne pas insérer directement dans `auth.users` par SQL brut (le mot de passe doit passer par le hachage géré par Supabase Auth — un `INSERT` manuel produit un compte dont le mot de passe ne fonctionnera pas). Créez le compte via l'inscription normale de l'app ou via le Dashboard Supabase (Authentication → Users → Invite/Create user), puis passez son rôle à `admin` :
 
 ```sql
--- Créer l'utilisateur admin
-insert into auth.users (
-  instance_id, 
-  id, 
-  aud, 
-  role, 
-  email, 
-  encrypted_password, 
-  email_confirmed_at, 
-  recovery_sent_at, 
-  last_sign_in_at, 
-  created_at, 
-  updated_at, 
-  raw_app_meta_data, 
-  raw_user_meta_data, 
-  confirmation_token, 
-  email_change, 
-  email_change_token_new, 
-  recovery_token
-) 
-values (
-  '00000000-0000-0000-0000-000000000000', 
-  '00000000-0000-0000-0000-000000000001', 
-  'authenticated', 
-  'authenticated', 
-  'admin@popotte.fr', 
-  '$2a$10$8XJ6Z2qy8q5zZ8q5z8q5zO8XJ6Z2qy8q5z8q5z8q5z8q5z8q5z8q', 
-  now(), 
-  now(), 
-  now(), 
-  now(), 
-  now(), 
-  '{"provider": "email", "providers": ["email"]}', 
-  '{"username": "popotteadmin"}', 
-  '', 
-  '', 
-  '', 
-  ''
-);
-
--- Créer le profil admin
-insert into public.profiles (id, username, role, created_at, updated_at)
-values (
-  '00000000-0000-0000-0000-000000000001', 
-  'popotteadmin', 
-  'admin', 
-  now(), 
-  now()
-);
+select public.update_user_admin_role('<uuid-utilisateur>', 'admin');
 ```
+
+Cette fonction (source : `sql/update_user_admin_role.sql`) met à jour à la fois `profiles.role` et `auth.users.raw_app_meta_data`, ce qui est le mécanisme réellement utilisé par le reste de l'application — voir `docs/DATABASE.md`.
 
 ## 5. Configurer les variables d'environnement
 

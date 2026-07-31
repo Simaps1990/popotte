@@ -1,15 +1,46 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr" translate="no">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" href="data:,">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Popotte Association</title>
-    <script type="module" crossorigin src="/assets/index-72c05d01.js"></script>
-    <link rel="stylesheet" href="/assets/index-839f59e5.css">
-  </head>
+    <title>Le site de la popotte de la FOR</title>
+    
+    <!-- PWA Configuration simplifiée -->
+    <meta name="theme-color" content="#ffffff">
+    <link rel="manifest" href="/manifest.json">
+    <script type="module" crossorigin src="/assets/index-C1rUZbmk.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vendor-BaVwoRKI.js">
+    <link rel="modulepreload" crossorigin href="/assets/supabase-CLcXU_4U.js">
+    <link rel="modulepreload" crossorigin href="/assets/router-BAK2DKqv.js">
+    <link rel="modulepreload" crossorigin href="/assets/ui-BnvkXRwv.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-C2Xz91gr.css">
+  <link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script></head>
   <body>
     <div id="root"></div>
-    
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', async () => {
+          try {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(registrations.map(reg => reg.unregister()));
+            if ('caches' in window) {
+              const cacheNames = await caches.keys();
+              await Promise.all(cacheNames.map(name => caches.delete(name)));
+            }
+          } catch (err) {
+            console.log('ServiceWorker cleanup failed: ', err);
+          }
+
+          navigator.serviceWorker.register('/sw.js')
+            .then(registration => {
+              console.log('ServiceWorker registration successful');
+            })
+            .catch(err => {
+              console.log('ServiceWorker registration failed: ', err);
+            });
+        });
+      }
+    </script>
   </body>
 </html>

@@ -192,8 +192,8 @@ export function Orders() {
                   <ul className="space-y-2">
                     {order.order_items.map((item) => (
                       <li key={item.id} className="flex justify-between text-sm">
-                        <span>{item.products.name} x {item.quantity}</span>
-                        <span>{item.total_price.toFixed(2)} €</span>
+                        <span>{item.products?.name || 'Produit supprimé'} x {item.quantity}</span>
+                        <span>{(item.total_price ?? item.unit_price * item.quantity).toFixed(2)} €</span>
                       </li>
                     ))}
                   </ul>

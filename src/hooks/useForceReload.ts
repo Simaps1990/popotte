@@ -41,14 +41,11 @@ export const useForceReload = () => {
     sessionStorage.setItem('forceDataRefresh', 'true');
     sessionStorage.setItem('lastPath', targetPath);
     
-    // Si on est déjà sur la page cible, simuler une navigation
+    // Si on est déjà sur la page cible, ne rien faire.
+    // L'ancien aller-retour par '/' remontait la page et détruisait son état local
+    // (notamment le panier de /commande, qui n'est stocké nulle part).
     if (location.pathname === targetPath) {
-      console.log(`🔄 Déjà sur ${targetPath} - Rafraîchissement des données sans rechargement complet`);
-      // Utiliser replace pour éviter d'ajouter des entrées dans l'historique
-      navigate('/', { replace: true });
-      setTimeout(() => {
-        navigate(targetPath, { replace: true });
-      }, 50);
+      console.log(`🔄 Déjà sur ${targetPath} - aucune navigation`);
       return;
     }
     

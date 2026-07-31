@@ -63,19 +63,18 @@ const PaymentsToVerify: React.FC = () => {
       const previousNotifications = [...notifications];
       setNotifications(current => current.filter(n => n.notification_id !== notification_id));
       
-      // Notification visuelle immédiate
-      toast.success('Paiement confirmé avec succès');
-      
       const { error } = await supabase.rpc("validate_payment_notification", {
         notif_id: notification_id,
       });
-      
+
       if (error) {
         console.error('Erreur lors de la validation:', error);
         // Restaurer la liste en cas d'erreur
         setNotifications(previousNotifications);
         toast.error('Erreur lors de la validation : ' + error.message);
       } else {
+        // Succès confirmé côté serveur uniquement
+        toast.success('Paiement confirmé avec succès');
         // Forcer une actualisation pour s'assurer de la cohérence
         await fetchNotifications();
       }
@@ -96,19 +95,18 @@ const PaymentsToVerify: React.FC = () => {
       const previousNotifications = [...notifications];
       setNotifications(current => current.filter(n => n.notification_id !== notification_id));
       
-      // Notification visuelle immédiate
-      toast.success('Notification supprimée');
-      
       const { error } = await supabase.rpc("cancel_payment_notification", {
         notif_id: notification_id,
       });
-      
+
       if (error) {
         console.error('Erreur lors de l\'annulation:', error);
         // Restaurer la liste en cas d'erreur
         setNotifications(previousNotifications);
         toast.error('Erreur lors de l\'annulation : ' + error.message);
       } else {
+        // Succès confirmé côté serveur uniquement
+        toast.success('Notification supprimée');
         // Forcer une actualisation pour s'assurer de la cohérence
         await fetchNotifications();
       }

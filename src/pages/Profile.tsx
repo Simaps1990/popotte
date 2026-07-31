@@ -102,13 +102,19 @@ export function Profile() {
     setPasswordMessage('')
 
     try {
-      await changePassword(currentPassword, newPassword)
+      const result = await changePassword(currentPassword, newPassword)
+
+      // Vérifier si le changement a réussi
+      if (result && result.error) {
+        throw result.error
+      }
+
       setPasswordMessage('Mot de passe modifié avec succès !')
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
     } catch (error: any) {
-      setPasswordMessage('Erreur : ' + error.message)
+      setPasswordMessage('Erreur : ' + (error?.message || 'Erreur inconnue'))
     } finally {
       setPasswordLoading(false)
     }

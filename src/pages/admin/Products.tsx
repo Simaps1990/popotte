@@ -6,6 +6,7 @@ import * as categoryService from '../../services/categoryService';
 import { Product, Category } from '../../services/types';
 import { toast } from 'react-hot-toast';
 import { ProductForm } from '../../components/admin/ProductForm';
+import { ConfirmSheet } from '../../components/ui/ConfirmSheet';
 import { supabase } from '../../lib/supabaseClient';
 import { broadcastProductChange, broadcastCategoryChange } from '../../services/syncService';
 import type { SupabaseEventPayload } from '../../services/syncTypes';
@@ -24,6 +25,7 @@ const Products = () => {
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [editingCategoryName, setEditingCategoryName] = useState<string>('');
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
 
   const productsByCategory: ProductsByCategory = categories
     .filter(category => category.is_active !== false)
@@ -106,7 +108,7 @@ const Products = () => {
           <PenSquare size={18} />
         </button>
         <button
-          onClick={() => handleDeleteProduct(product.id)}
+          onClick={() => setProductToDelete(product)}
           className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
           title="Supprimer le produit"
         >
@@ -193,16 +195,20 @@ const Products = () => {
   };
 
   const handleDeleteProduct = async (productId: string) => {
-    if (window.confirm('Êtes-vous sûr de vouloir supprimer ce produit ?')) {
-      try {
-        await productService.deleteProduct(productId);
-        setProducts(products.filter(p => p.id !== productId));
-        toast.success('Produit supprimé avec succès');
-      } catch (error) {
-        console.error('Erreur lors de la suppression du produit:', error);
-        toast.error('Une erreur est survenue lors de la suppression du produit');
-      }
+    try {
+      await productService.deleteProduct(productId);
+      setProducts(products.filter(p => p.id !== productId));
+      toast.success('Produit supprimé avec succès');
+    } catch (error) {
+      console.error('Erreur lors de la suppression du produit:', error);
+      toast.error('Une erreur est survenue lors de la suppression du produit');
     }
+  };
+
+  const confirmDeleteProduct = () => {
+    if (!productToDelete) return;
+    handleDeleteProduct(productToDelete.id);
+    setProductToDelete(null);
   };
 
   const handleMoveProduct = async (productId: string, direction: 'up' | 'down') => {
@@ -600,6 +606,8 @@ const Products = () => {
               {isCreatingProduct && (
                 <div className="mb-6">
                   <ProductForm
+                    // Force le remontage du formulaire quand on passe d'un produit à un autre
+                    key={editingProduct?.id ?? 'new'}
                     categories={categories}
                     onCancel={() => {
                       setIsCreatingProduct(false);
@@ -725,6 +733,16 @@ const Products = () => {
           </div>
         </div>
       </div>
+
+      <ConfirmSheet
+        open={productToDelete !== null}
+        title={`Supprimer "${productToDelete?.name ?? ''}" ?`}
+        description='Il apparaîtra comme "Produit inconnu" dans les commandes et dettes passées qui le contiennent. Pour le retirer sans perdre cet historique, préférez le masquer (icône œil).'
+        confirmLabel="Supprimer"
+        danger
+        onConfirm={confirmDeleteProduct}
+        onCancel={() => setProductToDelete(null)}
+      />
     </div>
   );
 };

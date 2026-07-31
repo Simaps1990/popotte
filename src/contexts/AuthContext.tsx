@@ -490,67 +490,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         logger.warn('Exception lors de la mise à jour de secure_profiles:', error);
       }
       
-      // Note: La table user_profiles n'est plus utilisée pour éviter les erreurs 406
-      let userData = null;
-      let userError = null;
-      
-      // 4. Mettre à jour profiles (table originale)
-      let profilesData = null;
-      let profilesError = null;
-      
-      try {
-        const profilesResult = await supabase
-          .from('profiles')
-          .update({
-            username: profileData.username,
-            first_name: profileData.first_name,
-            last_name: profileData.last_name,
-            updated_at: new Date().toISOString()
-          })
-          .eq('user_id', user.id)
-          .select()
-          .single();
-          
-        profilesData = profilesResult.data;
-        profilesError = profilesResult.error;
-        
-        if (profilesError) {
-          logger.warn('Erreur lors de la mise à jour du profil dans profiles:', profilesError);
-          
-          // Essayer d'insérer si la mise à jour échoue (peut-être que le profil n'existe pas)
-          try {
-            const insertResult = await supabase
-              .from('profiles')
-              .insert({
-                user_id: user.id,
-                username: profileData.username,
-                first_name: profileData.first_name,
-                last_name: profileData.last_name,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString()
-              })
-              .select()
-              .single();
-              
-            if (insertResult.error) {
-              logger.warn('Erreur lors de l\'insertion du profil dans profiles:', insertResult.error);
-            } else {
-              profilesData = insertResult.data;
-              profilesError = null;
-            }
-          } catch (insertCatchError) {
-            logger.error('Exception lors de l\'insertion du profil:', insertCatchError);
-          }
-        }
-      } catch (error) {
-        logger.warn('Exception lors de la mise à jour de profiles:', error);
-      }
-      
-      // 5. Forcer la mise à jour du profil dans l'état local
-      // Utiliser les données de secure_profiles en priorité, puis profiles
-      const updatedProfileData = secureData || profilesData || {
+      // Note: `profiles` n'a pas de colonne `user_id` (seulement `id`, la vraie FK vers
+      // auth.users) — une mise à jour directe sur `profiles` via `.eq('user_id', ...)`
+      // échouait donc systématiquement (42703) et ne servait à rien : `secure_profiles`
+      // est une vue simple sur `profiles` (même colonnes, `.eq('id', ...)` correct
+      // ci-dessus) et c'est elle qui persiste réellement la mise à jour.
+
+      // Forcer la mise à jour du profil dans l'état local
+      const updatedProfileData = secureData || {
         ...profileData,
-        user_id: user.id,
         id: user.id
       };
       

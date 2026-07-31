@@ -1149,8 +1149,8 @@ const Users: React.FC = () => {
 
   const filteredUsers = users.filter(user => {
     const searchLower = searchTerm.toLowerCase();
-    const matchesSearch = user.username.toLowerCase().includes(searchLower) ||
-                         user.email.toLowerCase().includes(searchLower);
+    const matchesSearch = (user.username?.toLowerCase().includes(searchLower) ?? false) ||
+                         (user.email?.toLowerCase().includes(searchLower) ?? false);
     
     if (activeFilter === 'hasDebt') return matchesSearch && (user.debt || 0) > 0;
     if (activeFilter === 'noDebt') return matchesSearch && (!user.debt || user.debt === 0);
@@ -1251,7 +1251,7 @@ const Users: React.FC = () => {
                     >
                       <div className="flex items-center space-x-2">
                         <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center">
-                          <span className="text-primary-600 font-semibold">{user.username.charAt(0).toUpperCase()}</span>
+                          <span className="text-primary-600 font-semibold">{user.username?.charAt(0).toUpperCase() || '?'}</span>
                         </div>
                         <div className="flex items-center">
                           <h3 className="font-medium">{user.username}</h3>
@@ -1290,7 +1290,7 @@ const Users: React.FC = () => {
               <div className="card">
                 <div className="flex items-center space-x-3 mb-4">
                   <div className="w-12 h-12 bg-primary-100 rounded-full flex items-center justify-center">
-                    <span className="text-primary-600 font-semibold">{selectedUser.username.charAt(0).toUpperCase()}</span>
+                    <span className="text-primary-600 font-semibold">{selectedUser.username?.charAt(0).toUpperCase() || '?'}</span>
                   </div>
                   <div>
                     <h3 className="font-semibold">{selectedUser.username}</h3>

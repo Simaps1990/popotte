@@ -4,24 +4,23 @@
 
 /* ─── Keyframes ──────────────────────────────────────── */
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(14px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
 }
 
 @keyframes popIn {
   0%   { opacity: 0; transform: scale(0.75) translateY(8px); }
   65%  {             transform: scale(1.06)  translateY(-2px); }
-  100% { opacity: 1; transform: scale(1)    translateY(0); }
+  100% { opacity: 1; transform: none; }
 }
 
 @keyframes scaleIn {
   from { opacity: 0; transform: scale(0.9); }
-  to   { opacity: 1; transform: scale(1); }
+  to   { opacity: 1; transform: none; }
 }
 
 @keyframes shimmer {
-  0%   { background-position: -200% 0; }
-  100% { background-position:  200% 0; }
+  100% { transform: translateX(100%); }
 }
 
 /* ─── Base ───────────────────────────────────────────── */
@@ -119,7 +118,7 @@
 @layer utilities {
   /* Animations d'entrée */
   .anim-fadeInUp {
-    animation: fadeInUp 0.38s ease both;
+    animation: fadeInUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
   .anim-popIn {
     animation: popIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
@@ -129,18 +128,27 @@
   }
 
   /* Décalages de stagger */
-  .delay-1 { animation-delay: 0.06s; }
-  .delay-2 { animation-delay: 0.12s; }
-  .delay-3 { animation-delay: 0.18s; }
-  .delay-4 { animation-delay: 0.24s; }
-  .delay-5 { animation-delay: 0.30s; }
+  .delay-1 { animation-delay: 0.04s; }
+  .delay-2 { animation-delay: 0.08s; }
+  .delay-3 { animation-delay: 0.12s; }
+  .delay-4 { animation-delay: 0.16s; }
+  .delay-5 { animation-delay: 0.20s; }
 
-  /* Skeleton loader */
+  /* Skeleton loader — le sweep anime `transform` (compositable) plutôt que
+     `background-position` (repaint à chaque frame) */
   .skeleton {
-    background: linear-gradient(90deg, #f3f3f3 25%, #eaeaea 50%, #f3f3f3 75%);
-    background-size: 200% 100%;
-    animation: shimmer 1.5s ease-in-out infinite;
+    position: relative;
+    overflow: hidden;
+    background: #eef0f3;
     border-radius: 8px;
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+    animation: shimmer 1.5s ease-in-out infinite;
   }
 
   /* Feedback tactile (press) */
@@ -149,5 +157,16 @@
   }
   .tap-feedback:active {
     transform: scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* .animate-spin exclu : un spinner de chargement communique un état (en cours),
+     ce n'est pas une animation décorative — le figer serait pire pour l'utilisateur. */
+  *:not(.animate-spin), *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -253,7 +253,10 @@ export const updateProduct = async (id: string, updates: Partial<Product>): Prom
       ) {
         continue;
       }
-      updateData[key] = newValue;
+      // category_id est une colonne uuid nullable : une chaîne vide ('' = "Aucune
+      // catégorie" dans ProductForm) doit devenir null, sinon Postgres rejette ''
+      // avec l'erreur 22P02 (invalid input syntax for type uuid).
+      updateData[key] = (key === 'category_id' && newValue === '') ? null : newValue;
     }
 
     // Si la seule modification est stock_quantity=0, inclure tous les champs obligatoires
@@ -345,30 +348,14 @@ export const updateProduct = async (id: string, updates: Partial<Product>): Prom
 };
 
 export const deleteProduct = async (id: string): Promise<void> => {
-  const supabaseClient = supabase;
-  
-  try {
-    await supabaseClient.rpc('begin');
-    
-    // Supprimer d'abord les variantes de stock
-    const { error: variantsError } = await supabaseClient
-      .from('product_stock_variants')
-      .delete()
-      .eq('product_id', id);
-    
-    if (variantsError) throw variantsError;
-    
-    // Puis supprimer le produit
-    const { error: productError } = await supabaseClient
-      .from('products')
-      .delete()
-      .eq('id', id);
-    
-    if (productError) throw productError;
-    
-    await supabaseClient.rpc('commit');
-  } catch (error) {
-    await supabaseClient.rpc('rollback');
+  // product_stock_variants a une FK ON DELETE CASCADE vers products,
+  // donc supprimer le produit suffit à supprimer ses variantes.
+  const { error } = await supabase
+    .from('products')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
     console.error(`❌ Erreur lors de la suppression du produit ${id}:`, error);
     throw error;
   }

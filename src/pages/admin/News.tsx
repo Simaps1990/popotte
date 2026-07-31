@@ -36,9 +36,6 @@ export function News() {
   }
 
   useEffect(() => {
-    // Supprimer tous les articles existants au chargement initial
-    deleteAllArticles()
-    // Puis charger les articles (s'il en reste)
     fetchPosts()
   }, [])
 
@@ -52,25 +49,6 @@ export function News() {
       toast.error('Erreur lors du chargement des actualités')
     } finally {
       setLoading(false)
-    }
-  }
-  
-  // Fonction pour supprimer TOUS les articles
-  const deleteAllArticles = async () => {
-    try {
-      const data = await newsService.getAllNews()
-      
-      // Supprimer chaque article
-      for (const article of data) {
-        await newsService.deleteNews(article.id)
-      }
-      
-      toast.success('Tous les articles ont été supprimés')
-      // Rafraîchir la liste après suppression
-      fetchPosts()
-    } catch (error) {
-      console.error('Erreur lors de la suppression des articles:', error)
-      toast.error('Erreur lors de la suppression des articles')
     }
   }
 

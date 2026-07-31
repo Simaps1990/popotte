@@ -185,7 +185,23 @@ function App() {
     // Suppression de StrictMode qui cause le double montage/chargement en développement
     // <React.StrictMode>
       <AuthProvider>
-        <Toaster position="top-center" reverseOrder={false} />
+        <Toaster
+          position="top-center"
+          reverseOrder={false}
+          toastOptions={{
+            duration: 3500,
+            style: {
+              background: '#241a12',
+              color: '#fff',
+              borderRadius: '12px',
+              fontSize: '14px',
+              boxShadow: '0 8px 24px -12px rgba(36, 26, 18, 0.45)',
+            },
+            success: { iconTheme: { primary: '#1f8a5f', secondary: '#fff' } },
+            error: { iconTheme: { primary: '#dc2626', secondary: '#fff' } },
+            loading: { duration: Infinity },
+          }}
+        />
         <VisibilityHandler />
         <BrowserRouter>
           {/* ScrollToTop garantit le scroll en haut à chaque navigation, même dans les sous-pages (charte UX) */}

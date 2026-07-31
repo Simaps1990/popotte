@@ -4,6 +4,13 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
+  safelist: [
+    'delay-1',
+    'delay-2',
+    'delay-3',
+    'delay-4',
+    'delay-5',
+  ],
   theme: {
     extend: {
       colors: {

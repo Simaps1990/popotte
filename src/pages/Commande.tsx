@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Plus, Minus, ShoppingCart, Package } from 'lucide-react'
 import { getProducts, getCategories, createOrder } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
@@ -20,6 +20,9 @@ export function Commande() {
   const [cart, setCart] = useState<CartItem[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  // Verrou synchrone anti double-soumission : le state `submitting` ne change qu'au
+  // rendu suivant, donc deux clics dans la même frame le liraient encore à false.
+  const submittingRef = useRef(false)
   
   const lastVisit = usePageReload()
 
@@ -165,6 +168,7 @@ export function Commande() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submittingRef.current) return
     if (cart.length === 0) return
     if (!user) {
       alert('Vous devez être connecté pour passer une commande')
@@ -176,6 +180,7 @@ export function Commande() {
     const totalAmount = getCartTotal()
     
     // Mise à jour optimiste de l'interface utilisateur
+    submittingRef.current = true
     setSubmitting(true)
     
     // Vider le panier immédiatement pour donner un retour visuel instantané
@@ -217,6 +222,7 @@ export function Commande() {
       
       alert('Une erreur est survenue lors de la validation de la commande.')
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
     }
   }
@@ -331,11 +337,12 @@ export function Commande() {
                                 onClick={() => removeFromCart(product.id, variant.name)}
                                 className="tap-feedback w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors disabled:opacity-50"
                                 disabled={quantity === 0 || isOutOfStock}
+                                aria-label={`Retirer ${product.name} ${variant.name} du panier`}
                               >
                                 <Minus size={14} />
                               </button>
 
-                              <span className="w-6 text-center font-medium text-sm">
+                              <span className="w-6 text-center font-medium text-sm" aria-live="polite">
                                 {quantity}
                               </span>
 
@@ -343,6 +350,7 @@ export function Commande() {
                                 onClick={() => addToCart(product, variant.name)}
                                 className="tap-feedback w-7 h-7 rounded-full bg-primary-500 text-white flex items-center justify-center hover:bg-primary-600 transition-colors disabled:opacity-50"
                                 disabled={isOutOfStock || quantity >= variant.quantity}
+                                aria-label={`Ajouter ${product.name} ${variant.name} au panier`}
                               >
                                 <Plus size={14} />
                               </button>
@@ -399,11 +407,12 @@ export function Commande() {
                         onClick={() => removeFromCart(product.id)}
                         className="tap-feedback w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors disabled:opacity-50"
                         disabled={getCartItemCount(product.id) === 0}
+                        aria-label={`Retirer ${product.name} du panier`}
                       >
                         <Minus size={18} />
                       </button>
 
-                      <span className="w-8 text-center font-bold text-lg flex items-center justify-center">
+                      <span className="w-8 text-center font-bold text-lg flex items-center justify-center" aria-live="polite">
                         {getCartItemCount(product.id)}
                       </span>
 
@@ -415,6 +424,7 @@ export function Commande() {
                           product.stock_quantity !== undefined &&
                           (product.stock_quantity === 0 || getCartItemCount(product.id) >= product.stock_quantity)
                         }
+                        aria-label={`Ajouter ${product.name} au panier`}
                       >
                         <Plus size={18} />
                       </button>
@@ -440,11 +450,11 @@ export function Commande() {
             type="button"
           >
             <ShoppingCart size={24} />
-            <span>
-              {!user 
-                ? 'Connectez-vous pour commander' 
-                : submitting 
-                  ? 'Validation...' 
+            <span key={!user || submitting ? 'static' : getCartTotal()} className={!user || submitting ? undefined : 'anim-scaleIn inline-block'}>
+              {!user
+                ? 'Connectez-vous pour commander'
+                : submitting
+                  ? 'Validation...'
                   : `Valider (${getCartTotal().toFixed(2)} €)`
               }
             </span>
