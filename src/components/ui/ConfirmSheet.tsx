@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 
 interface ConfirmSheetProps {
   open: boolean
@@ -39,7 +40,7 @@ export function ConfirmSheet({
 
   if (!open) return null
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-labelledby="confirm-sheet-title">
       <div
         className="anim-fadeInUp absolute inset-0 bg-black/40"
@@ -72,6 +73,7 @@ export function ConfirmSheet({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { Calendar, X } from 'lucide-react'
 import { getNews, type NewsPost } from '../lib/supabase'
@@ -107,9 +108,14 @@ export function Home() {
       }
     }
 
+    // Empêche le fond de scroller tant que la popup est ouverte
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
     window.addEventListener('keydown', handleKeyDown)
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
     }
   }, [selectedImage])
 
@@ -198,9 +204,9 @@ export function Home() {
         </div>
       </div>
 
-      {selectedImage && (
+      {selectedImage && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70"
           onClick={() => setSelectedImage(null)}
           role="dialog"
           aria-modal="true"
@@ -225,7 +231,8 @@ export function Home() {
               className="block max-w-[90vw] max-h-[85vh] object-contain rounded-lg"
             />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

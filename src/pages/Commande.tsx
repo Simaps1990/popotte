@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Plus, Minus, ShoppingCart, Package } from 'lucide-react'
 import { getProducts, getCategories, createOrder } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
@@ -441,8 +442,8 @@ export function Commande() {
       {/* Ajouter un espace supplémentaire en bas de la page */}
       <div className="pb-8"></div>
 
-      {cart.length > 0 && (
-        <div className="anim-popIn fixed bottom-24 left-0 right-0 z-50 flex justify-center">
+      {cart.length > 0 && createPortal(
+        <div className="anim-popIn fixed bottom-24 left-0 right-0 z-[70] flex justify-center">
           <button
             onClick={handleSubmit}
             disabled={cart.length === 0 || submitting || !user}
@@ -459,7 +460,8 @@ export function Commande() {
               }
             </span>
           </button>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
