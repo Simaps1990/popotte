@@ -94,6 +94,40 @@ export const getProductById = async (id: string): Promise<ProductWithRelations |
   }
 };
 
+/**
+ * La table products porte une contrainte UNIQUE sur `name` (products_name_key).
+ * Sans traitement, PostgREST renvoie « duplicate key value violates unique
+ * constraint », incompréhensible pour un administrateur. On la traduit, en
+ * indiquant le produit qui occupe déjà ce nom — y compris s'il est masqué.
+ */
+const explainDuplicateName = async (name: string): Promise<Error> => {
+  let precision = '';
+  try {
+    const { data: existing } = await supabase
+      .from('products')
+      .select('is_available, categories:category_id(name)')
+      .eq('name', name)
+      .maybeSingle();
+
+    if (existing) {
+      const categorie = (existing as any).categories?.name;
+      const details = [
+        categorie ? `catégorie « ${categorie} »` : null,
+        existing.is_available === false ? 'actuellement masqué' : null,
+      ].filter(Boolean).join(', ');
+      if (details) precision = ` (${details})`;
+    }
+  } catch {
+    // La précision est un confort : son échec ne doit pas masquer l'erreur utile.
+  }
+
+  return new Error(
+    `Un produit nommé « ${name} » existe déjà${precision}. ` +
+    'Les noms de produits doivent être uniques : choisissez un autre nom, ' +
+    'ou modifiez le produit existant au lieu d\'en créer un nouveau.'
+  );
+};
+
 export const createProduct = async (productData: Omit<Product, 'id' | 'created_at' | 'updated_at'>): Promise<ProductWithRelations> => {
   try {
     // Garde-fou : un produit sans catégorie est écrit en base avec category_id = null,
@@ -124,6 +158,9 @@ export const createProduct = async (productData: Omit<Product, 'id' | 'created_a
     
     if (productError) {
       console.error('❌ Erreur lors de la création du produit de base:', productError);
+      if (productError.code === '23505') {
+        throw await explainDuplicateName(productData.name);
+      }
       throw productError;
     }
     
@@ -301,6 +338,9 @@ export const updateProduct = async (id: string, updates: Partial<Product>): Prom
     
     if (productError) {
       console.error('❌ Erreur lors de la mise à jour du produit:', productError);
+      if (productError.code === '23505' && typeof updateData.name === 'string') {
+        throw await explainDuplicateName(updateData.name);
+      }
       throw productError;
     }
     if (!product) {
