@@ -96,8 +96,13 @@ export const getProductById = async (id: string): Promise<ProductWithRelations |
 
 export const createProduct = async (productData: Omit<Product, 'id' | 'created_at' | 'updated_at'>): Promise<ProductWithRelations> => {
   try {
+    // Garde-fou : un produit sans catégorie est écrit en base avec category_id = null,
+    // puis disparaît du site et de l'admin (les listes regroupent par catégorie) sans
+    // qu'aucune erreur ne soit remontée. On refuse explicitement ce cas.
+    if (!productData.category_id) {
+      throw new Error('Catégorie manquante : impossible de créer un produit sans catégorie.');
+    }
 
-    
     // Création du produit de base
     const { data: product, error: productError } = await supabase
       .from('products')
@@ -105,7 +110,7 @@ export const createProduct = async (productData: Omit<Product, 'id' | 'created_a
         name: productData.name,
         description: productData.description || null,
         price: productData.price,
-        category_id: productData.category_id || null,
+        category_id: productData.category_id,
         image_url: productData.image_url || null,
         is_available: productData.is_available,
         stock_enabled: productData.stock_enabled,

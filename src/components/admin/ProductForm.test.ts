@@ -25,4 +25,28 @@ describe('buildInitialFormData', () => {
     expect(form.stock_quantity).toBe(0);
     expect(form.stock_variants).toEqual([]);
   });
+
+  // Régression : le <select> catégorie n'ayant pas d'option vide, un état à ''
+  // affichait la 1re catégorie tout en enregistrant category_id = null en base.
+  it('pré-sélectionne la première catégorie pour un nouveau produit', () => {
+    const categories = [
+      { id: 'cat-boissons', name: 'Boissons' },
+      { id: 'cat-goodies', name: 'Goodies' },
+    ];
+
+    const form = buildInitialFormData(undefined, categories);
+
+    expect(form.category_id).toBe('cat-boissons');
+  });
+
+  it('conserve la catégorie du produit édité et ignore la première catégorie', () => {
+    const categories = [
+      { id: 'cat-boissons', name: 'Boissons' },
+      { id: 'cat-goodies', name: 'Goodies' },
+    ];
+
+    const form = buildInitialFormData({ id: 'p1', category_id: 'cat-goodies' } as any, categories);
+
+    expect(form.category_id).toBe('cat-goodies');
+  });
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Save } from 'lucide-react';
 import { Product } from '../../services/types';
 
@@ -10,12 +10,19 @@ interface ProductFormProps {
 }
 
 export const buildInitialFormData = (
-  initialData?: Partial<Product>
+  initialData?: Partial<Product>,
+  categories?: Array<{ id: string; name: string }>
 ): Omit<Product, 'id' | 'created_at' | 'updated_at'> => ({
   name: initialData?.name || '',
   description: initialData?.description || '',
   price: initialData?.price || 0,
-  category_id: initialData?.category_id || '',
+  // Le <select> catégorie n'a pas d'option vide : si l'état vaut '', aucune option
+  // ne correspond, le navigateur sélectionne visuellement la 1re option (spec HTML
+  // "selectedness setting algorithm") alors que l'état React reste ''. onChange ne
+  // se déclenche jamais et le produit est enregistré avec category_id = null sans
+  // la moindre erreur. On initialise donc l'état sur la 1re catégorie réellement
+  // affichée pour que "ce qui est vu" == "ce qui est enregistré".
+  category_id: initialData?.category_id || categories?.[0]?.id || '',
   is_available: initialData?.is_available ?? true,
   // La config de stock doit refléter le produit édité, sinon la sauvegarde l'efface
   stock_enabled: initialData?.stock_enabled ?? false,
@@ -27,12 +34,32 @@ export const buildInitialFormData = (
 
 export const ProductForm = ({ initialData, categories, onCancel, onSubmit }: ProductFormProps) => {
   const [formData, setFormData] = useState<Omit<Product, 'id' | 'created_at' | 'updated_at'>>(
-    () => buildInitialFormData(initialData)
+    () => buildInitialFormData(initialData, categories)
   );
+  const [formError, setFormError] = useState<string | null>(null);
   // Fonctionnalité d'upload d'image supprimée comme demandé
+
+  // Les catégories sont chargées de façon asynchrone : si elles arrivent après le
+  // premier rendu, l'état doit se recaler sur la catégorie effectivement affichée.
+  useEffect(() => {
+    if (!formData.category_id && categories.length > 0) {
+      setFormData(prev => ({ ...prev, category_id: categories[0].id }));
+    }
+  }, [categories, formData.category_id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Garde-fou : ne jamais enregistrer un produit sans catégorie (il deviendrait
+    // invisible dans le site et dans l'admin, sans aucun message d'erreur).
+    if (!formData.category_id) {
+      setFormError(
+        categories.length === 0
+          ? 'Aucune catégorie disponible : créez d\'abord une catégorie.'
+          : 'Veuillez sélectionner une catégorie.'
+      );
+      return;
+    }
+    setFormError(null);
     try {
       // Convertir le prix en nombre avant la soumission
       const submissionData = {
@@ -42,6 +69,7 @@ export const ProductForm = ({ initialData, categories, onCancel, onSubmit }: Pro
       await onSubmit(submissionData);
     } catch (error) {
       console.error('Error submitting product:', error);
+      setFormError('Une erreur est survenue lors de l\'enregistrement du produit.');
     }
   };
 
@@ -131,7 +159,12 @@ export const ProductForm = ({ initialData, categories, onCancel, onSubmit }: Pro
             onChange={handleChange}
           >
             {/* Pas d'option "Aucune catégorie" : un produit sans catégorie devient invisible
-                dans le site et l'admin (jointure INNER sur categories, voir docs/DATABASE.md). */}
+                dans le site et l'admin (jointure INNER sur categories, voir docs/DATABASE.md).
+                L'état est initialisé sur categories[0] (voir buildInitialFormData) afin que la
+                valeur affichée par défaut soit bien celle qui sera enregistrée. */}
+            {categories.length === 0 && (
+              <option value="">Aucune catégorie disponible</option>
+            )}
             {categories.map(category => (
               <option key={category.id} value={category.id}>
                 {category.name}
@@ -157,6 +190,12 @@ export const ProductForm = ({ initialData, categories, onCancel, onSubmit }: Pro
         </div>
 
         {/* Section de gestion de stock temporairement retirée */}
+
+        {formError && (
+          <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+            {formError}
+          </p>
+        )}
 
         <div className="flex space-x-2 pt-4">
           <button
