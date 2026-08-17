@@ -5,7 +5,7 @@ import * as productService from '../../services/productService';
 import * as categoryService from '../../services/categoryService';
 import { Product, Category } from '../../services/types';
 import { toast } from 'react-hot-toast';
-import { ProductForm } from '../../components/admin/ProductForm';
+import { ProductForm, describeError } from '../../components/admin/ProductForm';
 import { ConfirmSheet } from '../../components/ui/ConfirmSheet';
 import { supabase } from '../../lib/supabaseClient';
 import { broadcastProductChange, broadcastCategoryChange } from '../../services/syncService';
@@ -376,8 +376,8 @@ const Products = () => {
       toast.success('Produit créé avec succès');
       return newProduct;
     } catch (error) {
-      console.error('Erreur lors de la création du produit:', error);
-      toast.error('Une erreur est survenue lors de la création du produit');
+      console.error('Erreur lors de la création du produit:', error, 'payload envoyé:', productData);
+      toast.error(describeError(error), { duration: 8000 });
       throw error;
     }
   };

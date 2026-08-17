@@ -9,6 +9,28 @@ interface ProductFormProps {
   onSubmit: (data: Omit<Product, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
 }
 
+/**
+ * Rend lisible à l'écran la cause réelle d'un échec d'enregistrement.
+ * Une erreur Supabase/PostgREST est un objet { message, code, details, hint } :
+ * l'afficher en clair évite un message générique qui masque le vrai problème.
+ */
+export const describeError = (error: unknown): string => {
+  if (!error) return 'Erreur inconnue lors de l\'enregistrement du produit.';
+
+  const err = error as { message?: string; code?: string; details?: string; hint?: string };
+  const parts: string[] = [];
+
+  if (err.message) parts.push(err.message);
+  else if (typeof error === 'string') parts.push(error);
+  else parts.push(JSON.stringify(error));
+
+  if (err.details) parts.push(`Détail : ${err.details}`);
+  if (err.hint) parts.push(`Piste : ${err.hint}`);
+  if (err.code) parts.push(`Code : ${err.code}`);
+
+  return parts.join(' — ');
+};
+
 export const buildInitialFormData = (
   initialData?: Partial<Product>,
   categories?: Array<{ id: string; name: string }>
@@ -69,7 +91,7 @@ export const ProductForm = ({ initialData, categories, onCancel, onSubmit }: Pro
       await onSubmit(submissionData);
     } catch (error) {
       console.error('Error submitting product:', error);
-      setFormError('Une erreur est survenue lors de l\'enregistrement du produit.');
+      setFormError(describeError(error));
     }
   };
 
