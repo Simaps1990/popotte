@@ -8,6 +8,35 @@ import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabaseClient';
 import { DebtStatus } from '../../types/debt';
 
+interface DebtOrder {
+  id: string;
+  created_at: string;
+  order_items: Array<{
+    quantity: number;
+    unit_price: number;
+    products: { name: string } | null;
+  }> | null;
+}
+
+// Une dette issue d'une commande ne porte qu'une description générique
+// (« Commande #... ») : le détail des articles vit dans la commande liée.
+const fetchDebtOrders = async (debts: UserDebt[]): Promise<Record<string, DebtOrder>> => {
+  const orderIds = Array.from(new Set(debts.map(debt => debt.order_id).filter(Boolean))) as string[];
+  if (orderIds.length === 0) return {};
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id, created_at, order_items (quantity, unit_price, products (name))')
+    .in('id', orderIds);
+
+  if (error) {
+    console.error('Erreur lors du chargement du détail des commandes:', error);
+    return {};
+  }
+
+  return Object.fromEntries((data || []).map((order: any) => [order.id, order as DebtOrder]));
+};
+
 const Users: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -17,6 +46,7 @@ const Users: React.FC = () => {
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [debtHistory, setDebtHistory] = useState<UserDebt[]>([]);
   const [debtSummary, setDebtSummary] = useState<{ totalUnpaid: number } | null>(null);
+  const [debtOrders, setDebtOrders] = useState<Record<string, DebtOrder>>({});
   const [loading, setLoading] = useState({
     users: true,
     userDetails: false
@@ -146,15 +176,16 @@ const Users: React.FC = () => {
         // Récupérer l'historique des dettes avec fusion des optimistic updates
         const backendDebts = await userService.getUserDebtHistory(userId);
         
-        // Ne garder que les dettes manuelles encore ouvertes.
-        // Avec le schéma actuel de debts, on ne peut plus distinguer via created_by.
-        // On considère ici qu'une dette manuelle est une dette sans order_id.
-        const filteredDebts = backendDebts.filter(
-          debt => debt.status === 'unpaid' && !debt.order_id
-        );
-        
-        const mergedDebts = mergeDebtData(filteredDebts);
+        // Toutes les dettes encore à régler, commandes comprises : c'est ce que
+        // totalise « Total des dettes à régler » juste au-dessus.
+        const unpaidDebts = backendDebts.filter(debt => debt.status === 'unpaid');
+
+        // Les deux états sont posés ensemble : publier la liste avant son détail
+        // laisse les lignes de commande sans articles le temps de la requête.
+        const mergedDebts = mergeDebtData(unpaidDebts);
+        const orders = await fetchDebtOrders(mergedDebts);
         setDebtHistory(mergedDebts);
+        setDebtOrders(orders);
       }
     } catch (err) {
       console.error('Erreur lors du chargement des détails de l\'utilisateur:', err);
@@ -1409,7 +1440,7 @@ const Users: React.FC = () => {
                     ) : debtHistory.length > 0 ? (
                       <div className="grid gap-3 p-4 w-full">
                         {debtHistory.map((debt) => (
-                          <div key={debt.id} className="bg-white border rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between w-full shadow-sm">
+                          <div key={debt.id} className="bg-white border rounded-lg p-3 flex flex-col sm:flex-row sm:items-start justify-between w-full shadow-sm">
                             {editingDebt && editingDebt.id === debt.id ? (
                               // Mode édition
                               <div className="w-full">
@@ -1454,10 +1485,31 @@ const Users: React.FC = () => {
                               // Mode affichage
                               <>
                                 <div className="flex-1 mb-2 sm:mb-0">
-                                  <div className="text-sm font-medium">{debt.description.includes('Commande #') ? 'Commande utilisateur' : debt.description}</div>
-                                  <div className="text-xs text-gray-500 mt-1">{formatDate(debt.created_at || '')}</div>
+                                  {debt.order_id && debtOrders[debt.order_id] ? (
+                                    <>
+                                      <div className="text-sm font-medium">
+                                        Commande du {formatDate(debtOrders[debt.order_id]!.created_at)}
+                                      </div>
+                                      <div className="mt-1 text-sm text-gray-700 whitespace-pre-line">
+                                        {(debtOrders[debt.order_id]!.order_items || []).length > 0
+                                          ? (debtOrders[debt.order_id]!.order_items || []).map(item =>
+                                              `${item.quantity}x ${item.products?.name || 'Produit inconnu'} - ${(item.unit_price || 0).toFixed(2)} €`
+                                            ).join('\n')
+                                          : 'Aucun produit'}
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {/* Le trigger nomme les dettes de commande « Commande #<uuid> - … » :
+                                          illisible tel quel si la commande liée n'a pas pu être chargée. */}
+                                      <div className="text-sm font-medium">
+                                        {debt.description?.includes('Commande #') ? 'Commande utilisateur' : debt.description}
+                                      </div>
+                                      <div className="text-xs text-gray-500 mt-1">{formatDate(debt.created_at || '')}</div>
+                                    </>
+                                  )}
                                 </div>
-                                
+
                                 <div className="flex items-center justify-between sm:justify-end w-full sm:w-auto gap-3">
                                   <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                                     debt.status === 'unpaid' ? 'bg-red-100 text-red-800' : 
@@ -1471,16 +1523,20 @@ const Users: React.FC = () => {
                                   
                                   <span className="font-medium text-red-600">{(debt.amount || 0).toFixed(2)} €</span>
                                   
-                                  {/* Boutons d'action conditionnels - uniquement pour les dettes non réglées/validées */}
                                   {debt.status === 'unpaid' && debt.id && (
                                     <div className="flex gap-2">
-                                      <button
-                                        onClick={() => handleStartEditDebt(debt)}
-                                        className="text-blue-600 hover:text-blue-800 transition-colors"
-                                        title="Modifier la dette"
-                                      >
-                                        <Edit className="h-4 w-4" />
-                                      </button>
+                                      {/* Éditer le montant d'une dette de commande la désynchroniserait
+                                          de la commande ; la supprimer reste le seul recours en cas de
+                                          commande passée par erreur. */}
+                                      {!debt.order_id && (
+                                        <button
+                                          onClick={() => handleStartEditDebt(debt)}
+                                          className="text-blue-600 hover:text-blue-800 transition-colors"
+                                          title="Modifier la dette"
+                                        >
+                                          <Edit className="h-4 w-4" />
+                                        </button>
+                                      )}
                                       <button
                                         onClick={() => handleDeleteDebt(debt.id!)}
                                         className="text-red-600 hover:text-red-800 transition-colors"
