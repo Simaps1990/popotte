@@ -2,9 +2,11 @@
 
 Ce document décrit l'état **réel** de la base Supabase (projet `xtjzuqyvyzkzchwtjpeo`), vérifié directement dans la base (schéma, RLS, GRANTs, triggers, fonctions) et croisé avec le code du site (`src/`). Il remplace la section schéma de `SUPABASE_SETUP.md`, qui décrivait un état obsolète et partiellement faux.
 
-Usage du site : outil associatif interne, utilisateurs de confiance (collègues), pas d'exposition publique/SEO. Les constats de sécurité listés ici sont documentés pour la compréhension du système, pas comme alertes à traiter en urgence — voir la section [Bugs confirmés](#bugs-de-liaison-confirmés) pour ce qui affecte réellement l'usage quotidien (argent, données).
+Usage du site : outil associatif interne, utilisateurs de confiance (collègues), pas d'exposition publique/SEO. Voir la section [Bugs confirmés](#bugs-de-liaison-confirmés) pour ce qui affecte réellement l'usage quotidien (argent, données).
 
 **Dernière vérification complète : 2026-07-31**, via introspection directe (`information_schema`, `pg_catalog`, `pg_policies`) — pas de lecture de la documentation existante, qui s'est révélée partiellement fausse (voir [Écart avec les migrations](#écart-entre-les-migrations-versionnées-et-létat-réel)).
+
+**Mise à jour partielle : 2026-12-24**, après la correction des accès (voir [Corrections d'accès](#corrections-daccès-de-décembre-2026)). Seuls les points concernés ont été revus ; les chiffres et le reste datent du 31 juillet.
 
 ## Tables clés
 
@@ -21,7 +23,10 @@ Usage du site : outil associatif interne, utilisateurs de confiance (collègues)
 
 Tables historiques présentes mais non utilisées par le code actuel (0 ligne, mais policies/triggers encore actifs dessus) : `user_debts`, `user_profiles`, `notifications`, `reviews`, `product_variants`. Tables actives hors périmètre métier : `_keepalive`/`heartbeat` (mécanisme anti-pause Supabase, voir `KEEPALIVE_SETUP.md`), `news`/`news_posts`/`test_news` (actualités, `news` est la table réellement utilisée par `src/services/newsService.ts`).
 
-Vues : `secure_profiles` et `secure_products` sont de simples passe-plats (`SELECT *` sans filtre) sur `profiles`/`products` — **aucune policy RLS propre**, elles héritent des policies de la table sous-jacente. Le nom ne reflète donc aucune protection supplémentaire.
+Vues :
+- `secure_profiles` : passe-plat sur `profiles`, lue et modifiée par l'appli pour la personne connectée. En `security_invoker = true` depuis décembre 2026 : ce sont les règles RLS de `profiles` qui s'appliquent. Sans cette option, une vue s'exécute avec les droits de son propriétaire et contourne RLS. Aucun accès pour `anon`, SELECT et UPDATE seulement pour `authenticated`.
+- `user_debts_view`, `user_debt_summary` : non utilisées par l'appli, accès retiré à `anon` et `authenticated`.
+- `secure_products` : passe-plat sur `products`, non utilisée par le code.
 
 ## Sécurité au niveau moteur (RLS + GRANTs)
 
@@ -31,11 +36,28 @@ Le rôle `anon` (non authentifié) a des **GRANTs SQL complets** (SELECT/INSERT/
 
 3 buckets Storage, **tous publics** : `product-images`, `public`, `news`.
 
+### Corrections d'accès de décembre 2026
+
+| Sujet | Règle en place |
+|---|---|
+| Rôle admin | `update_user_admin_role` vérifie que l'appelant est admin (`profiles.role`). |
+| Valider ou refuser un paiement | `validate_payment_notification` et `cancel_payment_notification` : admins seulement. |
+| Paiements à vérifier | `rpc_payments_to_verify` : admins seulement. |
+| Dettes | Trigger `trg_debts_guard_member` : un membre peut seulement créer une dette `unpaid` à son nom et la passer de `unpaid` à `payment_pending`. Montant et statut `paid` sont réservés aux admins. |
+| Notifications de paiement | Un membre déclare seulement ses propres dettes, encore `unpaid`, avec un total égal à leur somme. |
+| Tables `products` et `categories` | Lecture inchangée, modification réservée aux admins. `batch_update_products` vérifie aussi le rôle. |
+| `mark_debt_as_paid`, `pay_all_debts` | Conservées, mais plus appelables par `anon` ni `authenticated`. |
+
+`anon` ne peut plus appeler aucune de ces fonctions.
+
+À respecter : l'appli crée la notification **avant** de passer les dettes en `payment_pending`. Inverser l'ordre ferait refuser la notification.
+
 ## Triggers actifs (tous confirmés `tgenabled='O'`)
 
 | Trigger | Table | Fonction | Comportement |
 |---|---|---|---|
 | `trg_create_debt_on_order_insert` | `orders` AFTER INSERT | `create_debt_on_order_insert()` | Crée une dette si `user_id` et `total_amount` non nuls (`total_amount = 0` accepté). Idempotent (`IF NOT EXISTS`). Description générée : `'Commande #<id> - <date> - <montant> €'` ou `orders.notes` si renseigné. |
+| `trg_debts_guard_member` | `debts` BEFORE INSERT/UPDATE | `debts_guard_member()` | Limite ce qu'un membre peut écrire (voir [Corrections d'accès](#corrections-daccès-de-décembre-2026)). Laisse passer les admins, `service_role` et le SQL Editor. Ajouté en décembre 2026. |
 | `trg_decrement_stock_on_order` | `order_items` AFTER INSERT | `decrement_stock_on_order()` | Décrémente `products.stock_quantity` si `stock_enabled=true`. **Ne vérifie pas que le stock reste positif. Ne touche jamais `product_stock_variants`.** |
 | `trg_profiles_guard_role_change` | `profiles` BEFORE INSERT/UPDATE | `profiles_guard_role_change()` | Force `role='user'` pour un non-admin, restreint chacun à `auth.uid() = id`. |
 | `update_debts_updated_at`, `update_orders_updated_at`, `update_product_stock_variants_updated_at`, `set_products_updated_at` + `update_products_updated_at` (doublon) | horodatage | `update_debt_timestamp()` / `update_updated_at_column()` | `updated_at = now()`. `products` a 2 triggers redondants pour la même chose. |
@@ -43,9 +65,9 @@ Le rôle `anon` (non authentifié) a des **GRANTs SQL complets** (SELECT/INSERT/
 ## Fonctions RPC — qui est réellement appelée par le site
 
 **Appelées par le frontend** (confirmé par grep de `src/`) :
-`get_user_debts`, `rpc_payments_to_verify` (source : `src/lib/supabase-rpc-payments-to-verify.sql`), `validate_payment_notification`, `cancel_payment_notification`, `get_user_debt_balance`, `update_user_admin_role` (source : `sql/update_user_admin_role.sql`), `batch_update_products`, `get_sales_stats`.
+`get_user_debts`, `rpc_payments_to_verify` (source : `src/lib/supabase-rpc-payments-to-verify.sql`), `validate_payment_notification`, `cancel_payment_notification`, `get_user_debt_balance`, `update_user_admin_role` (source : `sql/update_user_admin_role.sql`), `batch_update_products`, `get_sales_stats`, `get_podium` (source : `sql/get_podium.sql`, ajoutée en décembre 2026 : podium et total payé de l'année).
 
-**Appelées mais inexistantes en base** — `begin`, `commit`, `rollback` (dans `src/services/productService.ts`, fonction `deleteProduct`). Confirmé : aucune fonction portant ces noms n'existe dans aucun schéma. Voir [bug #3](#bugs-de-liaison-confirmés).
+`begin`, `commit` et `rollback`, appelées autrefois par `deleteProduct` alors qu'elles n'existent pas en base, ne sont plus appelées. Voir [bug #3](#bugs-de-liaison-confirmés).
 
 **Existent en base mais ne sont jamais appelées par le site** (fonctions de rattrapage orphelines) : `admin_create_debt`, `create_debt_for_order`, `create_debts_for_all_confirmed_orders`, `create_debt`, `mark_debt_as_paid`, `pay_all_debts`. Deux fonctions supplémentaires existent comme *candidats trigger* mais ne sont attachées à aucun trigger réel : `create_debt_from_order`, `create_user_debt_on_order_insert`.
 
@@ -55,10 +77,10 @@ Chaque point ci-dessous est vérifié empiriquement (requête + résultat), pas 
 
 1. **`orders.status` n'a pas de vocabulaire cohérent.** 5 valeurs coexistent sans contrainte CHECK : `en_attente` (546), `paid` (894), `confirmed` (11), `payment_notified` (1), `pending` (5). Chaque valeur vient d'un chemin de code différent, jamais harmonisé.
 2. **La page admin `/admin/orders/old`** (`src/pages/admin/Orders.tsx:86`, toujours routée) écrit `status='confirmed'` mais n'appelle **aucune** des fonctions de rattrapage de dette (`admin_create_debt`, `create_debt_for_order`, `create_debts_for_all_confirmed_orders`). Résultat : les 11 commandes `confirmed` n'ont **jamais** de dette associée, et ça continuera tant que cette page est utilisée.
-3. **`deleteProduct()` (`src/services/productService.ts`) échoue systématiquement.** Elle appelle `.rpc('begin')` avant toute suppression — cette fonction n'existe pas → erreur PostgREST immédiate, avant même la suppression.
-4. **`AuthContext.tsx` interroge une colonne qui n'existe pas.** `.eq('user_id', ...)` sur `profiles`, qui n'a que `id`. Chaque appel échoue avec une erreur PostgREST `42703`. Le reste du code (`lib/auth.ts`, `services/settingsService.ts`, `admin/Users.tsx`) utilise correctement `.eq('id', ...)`.
-5. **`orderService.notifyPayment()` (bouton réel dans `Dettes.tsx:562`) échoue silencieusement à 100%.** Elle tente `UPDATE orders SET status='payment_pending'`, mais la policy RLS `orders_update_self_notify` exige que le statut soit **déjà** `unpaid`/`payment_pending`/`cancelled` avant d'autoriser la mise à jour — valeurs qui n'existent jamais sur `orders` en pratique. Confirmé : **1457/1457 commandes** ont `payment_notified_at IS NULL`. Le toast de succès s'affiche avant l'appel réseau (pattern optimiste), donc cet échec est invisible pour l'utilisateur.
-6. **`batch_update_products()` et `rpc_payments_to_verify()` n'ont aucune vérification de rôle admin en interne** — elles sont `SECURITY DEFINER` et contournent RLS ; seul `auth.role()='authenticated'` est vérifié (n'importe quel utilisateur connecté peut les appeler).
+3. ~~`deleteProduct()` échoue systématiquement.~~ **Corrigé** : la fonction supprime directement le produit, et ses variantes partent avec lui (FK CASCADE).
+4. ~~`AuthContext.tsx` interroge une colonne qui n'existe pas.~~ **Corrigé** : le profil est mis à jour par `secure_profiles` avec `.eq('id', ...)`. Rappel : `profiles` n'a pas de colonne `user_id`.
+5. **`orderService.notifyPayment()` (bouton réel dans `Dettes.tsx`) échoue silencieusement à 100%.** Elle tente `UPDATE orders SET status='payment_pending'`, mais la policy RLS `orders_update_self_notify` exige que le statut soit **déjà** `unpaid`/`payment_pending`/`cancelled` avant d'autoriser la mise à jour — valeurs qui n'existent jamais sur `orders` en pratique. Confirmé : **1457/1457 commandes** ont `payment_notified_at IS NULL`. Le toast de succès s'affiche avant l'appel réseau (pattern optimiste), donc cet échec est invisible pour l'utilisateur.
+6. ~~`batch_update_products()` et `rpc_payments_to_verify()` ne vérifient pas le rôle admin.~~ **Corrigé en décembre 2026** : les deux refusent les non-admins.
 7. **`products.category_id` nullable + jointure INNER côté client** = tout produit sans catégorie devient invisible dans le site et dans l'admin (1 produit concerné actuellement).
 8. **Policies Storage incohérentes sur `product-images`.** Les policies `Only admins can update/delete/upload product images` vérifient `auth.jwt() ->> 'role' = 'admin'` — un claim jamais peuplé nulle part dans la base. Le reste du système (`news`, `update_user_admin_role`) utilise `raw_app_meta_data ->> 'roles'`. Ces 3 policies sont donc probablement mortes (jamais vraies).
 9. **7 `auth.users` sans profil `profiles`** (dont 2 ayant déjà passé commande), car aucun trigger `on auth.users insert` n'existe réellement — voir section suivante.
