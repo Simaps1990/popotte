@@ -1,11 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { AuthRouteProps } from '../../types/routing';
 
 export const AuthRoute: React.FC<AuthRouteProps> = (props) => {
   const { children, requiredRole = 'user' } = props;
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, loading, refreshUserRole } = useAuth();
+  const [roleChecked, setRoleChecked] = useState(false);
+
+  // Au rechargement, la session est connue avant le rôle : attendre la réponse du
+  // serveur au lieu de renvoyer un popotier vers l'accueil.
+  const mustCheckRole = requiredRole === 'admin' && !loading && !!user && !isAdmin && !roleChecked;
+  useEffect(() => {
+    if (mustCheckRole) refreshUserRole().finally(() => setRoleChecked(true));
+  }, [mustCheckRole]);
 
   console.log('🔐 AuthRoute - État actuel:', {
     loading,
@@ -15,7 +23,7 @@ export const AuthRoute: React.FC<AuthRouteProps> = (props) => {
     hasAccess: !loading && user && (requiredRole !== 'admin' || isAdmin)
   });
 
-  if (loading) {
+  if (loading || mustCheckRole) {
     console.log('🔄 AuthRoute - Chargement en cours...');
     return (
       <div className="flex items-center justify-center min-h-screen">

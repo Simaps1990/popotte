@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { signIn, signUp } from '../lib/auth'
 import { useNavigate } from 'react-router-dom'
+import { Eye, EyeOff } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 
 type AuthMode = 'login' | 'signup'
@@ -18,6 +19,7 @@ export function AuthForm() {
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [resetLoading, setResetLoading] = useState(false)
@@ -147,7 +149,8 @@ export function AuthForm() {
       }
     } catch (error) {
       console.error('Erreur lors de la soumission:', error)
-      setError(error instanceof Error ? error.message : 'Une erreur inconnue est survenue')
+      const message = error instanceof Error ? error.message : 'Une erreur inconnue est survenue'
+      setError(message === 'Invalid login credentials' ? 'E-mail ou mot de passe incorrect.' : message)
     } finally {
       setLoading(false)
     }
@@ -269,15 +272,25 @@ export function AuthForm() {
             <label htmlFor="password" className="block text-sm font-medium text-gray-700">
               Mot de passe
             </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-2 mt-1 mb-4 text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#10182a]/20 focus:border-[#10182a] transition"
-              required
-              minLength={6}
-            />
+            <div className="relative mt-1 mb-4">
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="block w-full rounded-xl border border-gray-200 bg-white pl-4 pr-12 py-2 text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#10182a]/20 focus:border-[#10182a] transition"
+                required
+                minLength={mode === 'signup' ? 6 : undefined}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(v => !v)}
+                className="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-gray-500"
+                aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
 
           {mode === 'login' && (

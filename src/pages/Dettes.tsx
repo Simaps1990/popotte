@@ -13,6 +13,7 @@ import { debtService } from '../services/debtService';
 import { checkDatabaseStructure } from '../lib/supabase';
 import { supabase } from '../lib/supabaseClient';
 import { buildPaypalMeUrl } from '../lib/utils';
+import { OrderDebtDetail } from '../components/OrderDebtDetail';
 import { useRealTimeSubscriptions, useCacheInvalidation } from '../hooks/useRealTimeSubscriptions';
 
 import { useDebtSubscription } from '../hooks/useDebtSubscription';
@@ -487,14 +488,7 @@ export function Dettes() {
         window.location.href = paypalUrl;
       } else {
         // Sur desktop, continuer à utiliser l'ouverture dans un nouvel onglet
-        const paypalWindow = window.open(paypalUrl, '_blank');
-        
-        // Après un court délai, rediriger vers notre page de succès personnalisée
-        setTimeout(() => {
-          if (paypalWindow) {
-            paypalWindow.location.href = '/payment-success.html';
-          }
-        }, 500);
+        window.open(paypalUrl, '_blank');
       }
 
     } catch (error) {
@@ -810,17 +804,7 @@ const DebtSection: React.FC<DebtSectionProps> = ({
   {/* Affichage simplifié pour dettes impayées */}
 {debt.status === 'unpaid' && debt.order ? (
   <div className="mb-3">
-    <div className="text-sm font-semibold text-gray-700">
-      Commande du {formatDate(debt.order.created_at)}
-    </div>
-    <div className="mt-1 text-sm text-gray-700 whitespace-pre-line">
-      {debt.order.order_items && debt.order.order_items.length > 0
-        ? debt.order.order_items.map(item => {
-            const nomProduit = item.product_name || (item.products?.name) || 'Produit inconnu';
-            return `${item.quantity}x ${nomProduit} - ${(typeof item.unit_price === 'number' ? item.unit_price : 0).toFixed(2)} €`;
-          }).join('\n')
-        : 'Aucun produit'}
-    </div>
+    <OrderDebtDetail date={formatDate(debt.order.created_at)} amount={debt.amount} items={debt.order.order_items} />
   </div>
 ) : (
   <>

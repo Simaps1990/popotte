@@ -82,7 +82,7 @@ export const AdminPaymentNotificationCard: React.FC<AdminPaymentNotificationCard
           onClick={onDelete}
           disabled={processing}
         >
-          <XCircle className="mr-2" size={20} /> Supprimer
+          <XCircle className="mr-2" size={20} /> Refuser
         </button>
       </div>
     </div>

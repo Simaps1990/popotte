@@ -39,17 +39,9 @@ export function Profile() {
     e.preventDefault()
     if (!profile) return
 
-    // Sauvegarde des valeurs actuelles pour restauration en cas d'erreur
-    const previousFirstName = firstName
-    const previousLastName = lastName
-    const previousUsername = username
-
     setProfileLoading(true)
     setProfileMessage('')
-    
-    // Mise à jour optimiste de l'interface utilisateur
-    setProfileMessage('Informations mises à jour avec succès !')
-    
+
     try {
       // Créer un objet avec les données du profil à mettre à jour
       const profileData = { 
@@ -65,22 +57,15 @@ export function Profile() {
       if (result && result.error) {
         throw result.error
       }
-      
 
-      
-      // Désactiver le chargement après un court délai pour que l'utilisateur voie le message de succès
-      setTimeout(() => {
-        setProfileLoading(false)
-      }, 1000)
+      setProfileMessage('Informations mises à jour avec succès !')
     } catch (error: any) {
       console.error('Erreur lors de la mise à jour du profil:', error)
-      
-      // Restaurer les valeurs précédentes en cas d'erreur
-      setFirstName(previousFirstName)
-      setLastName(previousLastName)
-      setUsername(previousUsername)
-      
-      setProfileMessage('Erreur lors de la mise à jour : ' + (error.message || 'Erreur inconnue'))
+      // 23505 : le pseudo est unique dans la base
+      setProfileMessage(error.code === '23505'
+        ? 'Ce pseudo est déjà pris, choisis-en un autre.'
+        : 'Erreur lors de la mise à jour : ' + (error.message || 'Erreur inconnue'))
+    } finally {
       setProfileLoading(false)
     }
   }
@@ -93,8 +78,8 @@ export function Profile() {
       return
     }
 
-    if (newPassword.length < 3) {
-      setPasswordMessage('Le nouveau mot de passe doit contenir au moins 3 caractères')
+    if (newPassword.length < 6) {
+      setPasswordMessage('Le nouveau mot de passe doit contenir au moins 6 caractères')
       return
     }
 
@@ -267,7 +252,7 @@ export function Profile() {
                     className="input pr-10"
                     required
                     placeholder="Votre nouveau mot de passe"
-                    minLength={3}
+                    minLength={6}
                   />
                   <button
                     type="button"
@@ -292,7 +277,7 @@ export function Profile() {
                     className="input pr-10"
                     required
                     placeholder="Confirmez votre nouveau mot de passe"
-                    minLength={3}
+                    minLength={6}
                   />
                   <button
                     type="button"
@@ -309,7 +294,7 @@ export function Profile() {
                   <strong>Conseils pour votre mot de passe :</strong>
                 </p>
                 <ul className="text-xs text-gray-500 mt-1 space-y-1">
-                  <li>• Au moins 3 caractères</li>
+                  <li>• Au moins 6 caractères</li>
                   <li>• Évitez d'utiliser des informations personnelles</li>
                   <li>• Choisissez quelque chose de facile à retenir</li>
                 </ul>

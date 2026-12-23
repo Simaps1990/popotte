@@ -87,7 +87,7 @@ export const LayoutWithChildren: React.FC<LayoutWithChildrenProps> = ({ children
               }}
             />
             {/* Header bleu foncé avec logo centré et gradient */}
-            <img src="/logo.png" alt="Logo Popotte" className="h-28 md:h-32" style={{ maxHeight: 128, position: 'relative', zIndex: 3 }} />
+            <img src="/logo.webp" alt="Logo Popotte" className="h-28 md:h-32" style={{ maxHeight: 128, position: 'relative', zIndex: 3 }} />
             {/* Arrondi inversé en bas du header */}
             {/* Arrondis inversés très petits sur les extrémités */}
             <div style={{position: 'absolute', left: 0, right: 0, bottom: -1, height: 32, pointerEvents: 'none', zIndex: 2}}>

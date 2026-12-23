@@ -7,6 +7,7 @@ import { debtService } from '../../services/debtService';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabaseClient';
 import { DebtStatus } from '../../types/debt';
+import { OrderDebtDetail } from '../../components/OrderDebtDetail';
 
 interface DebtOrder {
   id: string;
@@ -37,6 +38,15 @@ const fetchDebtOrders = async (debts: UserDebt[]): Promise<Record<string, DebtOr
   return Object.fromEntries((data || []).map((order: any) => [order.id, order as DebtOrder]));
 };
 
+// Fiche ouverte à cet instant. L'URL fait foi : une réponse réseau qui arrive après un
+// changement de fiche ne doit pas s'afficher chez quelqu'un d'autre.
+const getOpenUserId = () => new URLSearchParams(window.location.search).get('userId');
+
+// Tri alphabétique par nom d'utilisateur
+const sortByName = (users: UserProfile[]) => [...users].sort((a, b) =>
+  (a.username || a.email || '').toLowerCase().localeCompare((b.username || b.email || '').toLowerCase())
+);
+
 const Users: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -58,7 +68,6 @@ const Users: React.FC = () => {
   const [addingDebt, setAddingDebt] = useState(false);
   const [editingDebt, setEditingDebt] = useState<{ id: string; amount: string; description: string } | null>(null);
   const [blockAutoReload, setBlockAutoReload] = useState(false);
-  const [optimisticUpdates, setOptimisticUpdates] = useState<Map<string, UserDebt>>(new Map());
   const [roleUpdateLocks, setRoleUpdateLocks] = useState<Set<string>>(new Set());
   const [isPageActive, setIsPageActive] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<number>(Date.now());
@@ -90,12 +99,7 @@ const Users: React.FC = () => {
         ? users.filter(user => user.id !== excludeUserId)
         : users;
       
-      // Tri alphabétique par nom d'utilisateur
-      const sortedUsers = [...filteredUsers].sort((a, b) => {
-        const nameA = (a.username || a.email || '').toLowerCase();
-        const nameB = (b.username || b.email || '').toLowerCase();
-        return nameA.localeCompare(nameB);
-      });
+      const sortedUsers = sortByName(filteredUsers);
       
       // Optimisation : traitement par lots pour éviter de surcharger l'API
       const batchSize = 10;
@@ -136,64 +140,44 @@ const Users: React.FC = () => {
     }
   }, []);
 
-  // Fonction de merge intelligent entre optimistic updates et données backend
-  const mergeDebtData = useCallback((backendDebts: UserDebt[]): UserDebt[] => {
-    const merged = [...backendDebts];
-    
-    // Ajouter les optimistic updates qui ne sont pas encore dans le backend
-    optimisticUpdates.forEach((optimisticDebt) => {
-      const existsInBackend = merged.some(debt => 
-        debt.id === optimisticDebt.id || 
-        (debt.amount === optimisticDebt.amount && 
-         debt.description === optimisticDebt.description &&
-         Math.abs(new Date(debt.created_at || '').getTime() - new Date(optimisticDebt.created_at || '').getTime()) < 5000)
-      );
-      
-      if (!existsInBackend) {
-        merged.unshift(optimisticDebt); // Ajouter en premier
-      }
-    });
-    
-    return merged.sort((a, b) => 
-      new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime()
-    );
-  }, [optimisticUpdates]);
-
   const fetchUserDetails = useCallback(async (userId: string) => {
+    if (getOpenUserId() !== userId) return;
     try {
       setLoading(prev => ({ ...prev, userDetails: true }));
       setError(null);
       
       const userData = await userService.getUserById(userId);
       if (userData) {
-        setSelectedUser(userData);
-        
         // Récupérer le résumé des dettes avec debtService pour avoir la même valeur que dans la page de
         // dettes (utilisation de la même source de données)
         const summary = await debtService.getDebtSummary(userId);
-        setDebtSummary(summary);
         
-        // Récupérer l'historique des dettes avec fusion des optimistic updates
+        // Récupérer l'historique des dettes
         const backendDebts = await userService.getUserDebtHistory(userId);
         
         // Toutes les dettes encore à régler, commandes comprises : c'est ce que
         // totalise « Total des dettes à régler » juste au-dessus.
         const unpaidDebts = backendDebts.filter(debt => debt.status === 'unpaid');
 
-        // Les deux états sont posés ensemble : publier la liste avant son détail
+        // Tous les états sont posés ensemble : publier la liste avant son détail
         // laisse les lignes de commande sans articles le temps de la requête.
-        const mergedDebts = mergeDebtData(unpaidDebts);
-        const orders = await fetchDebtOrders(mergedDebts);
-        setDebtHistory(mergedDebts);
+        const orders = await fetchDebtOrders(unpaidDebts);
+        if (getOpenUserId() !== userId) return;
+        setSelectedUser(userData);
+        setDebtSummary(summary);
+        setDebtHistory(unpaidDebts);
         setDebtOrders(orders);
       }
     } catch (err) {
       console.error('Erreur lors du chargement des détails de l\'utilisateur:', err);
       setError('Erreur lors du chargement des détails de l\'utilisateur');
     } finally {
-      setLoading(prev => ({ ...prev, userDetails: false }));
+      // Sinon, la fiche ouverte entre-temps gère elle-même son chargement
+      if (getOpenUserId() === userId) {
+        setLoading(prev => ({ ...prev, userDetails: false }));
+      }
     }
-  }, [mergeDebtData]);
+  }, []);
 
   // Fonction centrale pour synchroniser toutes les données
   // CORRECTION: Retrait de la dépendance à fetchUsers et fetchUserDetails pour éviter les boucles infinies
@@ -209,16 +193,13 @@ const Users: React.FC = () => {
           
           // Récupérer la liste des utilisateurs
           console.log('🔍 [syncAllData] Récupération de la liste des utilisateurs');
-          const usersResponse = await supabase
-            .from('profiles')
-            .select('*')
-            .order('username');
-          
-          if (usersResponse.error) throw usersResponse.error;
-          setUsers(usersResponse.data || []);
+          // getAllUsers joint le montant dû : lire `profiles` seul effaçait les dettes de la liste.
+          // Liste vide = échec réseau : garder celle qui est affichée.
+          const allUsers = await userService.getAllUsers();
+          if (allUsers.length > 0) setUsers(sortByName(allUsers));
           
           // Si un utilisateur est sélectionné, mettre à jour ses détails
-          const userIdFromUrl = searchParams.get('userId');
+          const userIdFromUrl = getOpenUserId();
           if (userIdFromUrl) {
             console.log('🔍 [syncAllData] Récupération des détails de l\'utilisateur:', userIdFromUrl);
             
@@ -245,7 +226,7 @@ const Users: React.FC = () => {
             const debtSummary = calculateDebtSummary(debtHistory);
             
             // Mettre à jour l'utilisateur sélectionné avec toutes ses données
-            setSelectedUser({
+            if (getOpenUserId() === userIdFromUrl) setSelectedUser({
               ...userResponse.data,
               debtHistory,
               debtSummary
@@ -262,7 +243,7 @@ const Users: React.FC = () => {
         console.log('💤 [syncAllData] Page inactive, synchronisation ignorée');
       }
     },
-    [searchParams] // CORRECTION: Retrait des dépendances problématiques
+    []
   );
 
   // Abonnement temps réel aux changements de profils utilisateurs
@@ -423,13 +404,8 @@ const Users: React.FC = () => {
         console.log('🔍 [initializeData] Récupération initiale des données');
         
         // Récupérer la liste des utilisateurs directement
-        const usersResponse = await supabase
-          .from('profiles')
-          .select('*')
-          .order('username');
-        
-        if (usersResponse.error) throw usersResponse.error;
-        setUsers(usersResponse.data || []);
+        const allUsers = await userService.getAllUsers();
+        if (allUsers.length > 0) setUsers(sortByName(allUsers));
         
         // Si un utilisateur est sélectionné, récupérer ses détails
         if (targetUserId) {
@@ -458,7 +434,7 @@ const Users: React.FC = () => {
           const debtSummary = calculateDebtSummary(debtHistory);
           
           // Mettre à jour l'utilisateur sélectionné avec toutes ses données
-          setSelectedUser({
+          if (getOpenUserId() === targetUserId) setSelectedUser({
             ...userResponse.data,
             debtHistory,
             debtSummary
@@ -537,7 +513,7 @@ const Users: React.FC = () => {
       
       const loadUserFromUrl = async () => {
         const userData = await userService.getUserById(userIdFromUrl);
-        if (userData) {
+        if (userData && getOpenUserId() === userIdFromUrl) {
           setSelectedUser(userData);
           await fetchUserDetails(userIdFromUrl);
         }
@@ -625,8 +601,14 @@ const Users: React.FC = () => {
     newSearchParams.set('userId', user.id);
     setSearchParams(newSearchParams);
     
-    // Mettre à jour l'utilisateur sélectionné dans l'état local
+    // Mettre à jour l'utilisateur sélectionné dans l'état local, sans garder
+    // à l'écran les dettes ni les saisies de la fiche précédente
     setSelectedUser(user);
+    setDebtSummary(null);
+    setDebtHistory([]);
+    setDebtOrders({});
+    setEditingDebt(null);
+    setNewDebt({ amount: '', description: '' });
     
     // Charger les détails de l'utilisateur
     fetchUserDetails(user.id);
@@ -847,110 +829,28 @@ const Users: React.FC = () => {
       return;
     }
 
+    const { id: userId, username } = selectedUser;
+
     try {
       setAddingDebt(true);
-      
-      console.log('🚀 [handleAddDebt] Ajout avec synchronisation intelligente instantanée');
-      
-      // ÉTAPE 1: Optimistic update instantané - aucun blocage, aucun délai
-      const tempDebt: UserDebt = {
-        id: `temp-${Date.now()}`,
-        user_id: selectedUser.id,
-        amount,
-        description: newDebt.description,
-        status: DebtStatus.UNPAID,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        order_id: null
-      };
-      
-      // Ajouter à la map des optimistic updates pour le merge intelligent
-      if (tempDebt.id) {
-        setOptimisticUpdates(prev => new Map(prev).set(tempDebt.id!, tempDebt));
-      }
-      
-      // Mise à jour instantanée de l'UI
-      setDebtHistory(prev => [tempDebt, ...prev]);
-      
-      // Mise à jour des totaux
-      if (debtSummary) {
-        setDebtSummary(prev => prev ? {
-          ...prev,
-          totalUnpaid: prev.totalUnpaid + amount
-        } : prev);
-      }
-      
-      // Mise à jour de l'utilisateur sélectionné
-      setSelectedUser(prev => prev ? {
-        ...prev,
-        debt: (prev.debt || 0) + amount
-      } : prev);
-      
-      // Mise à jour de la liste des utilisateurs
-      setUsers(prevUsers => 
-        prevUsers.map(user => 
-          user.id === selectedUser.id 
-            ? { ...user, debt: (user.debt || 0) + amount }
-            : user
-        )
-      );
-      
-      console.log('✨ [handleAddDebt] Optimistic update appliqué instantanément');
-      
-      // Vider le formulaire
-      setNewDebt({ amount: '', description: '' });
-      
-      // ÉTAPE 2: Création en arrière-plan (l'abonnement temps réel se chargera de la synchronisation)
+
       const result = await debtService.createDebt({
-        userId: selectedUser.id,
+        userId,
         amount,
         description: newDebt.description,
         status: DebtStatus.UNPAID
       });
-      
-      if (result) {
-        console.log('✅ [handleAddDebt] Dette créée en base avec succès');
-        toast.success(`Dette ajoutée avec succès à ${selectedUser.username}`);
-        
-        // L'abonnement temps réel se chargera automatiquement de remplacer
-        // l'optimistic update par la vraie dette via le merge intelligent
-      } else {
-        console.log('❌ [handleAddDebt] Échec création en base - Annulation optimistic update');
-        
-        // En cas d'échec, annuler l'optimistic update
-        if (tempDebt.id) {
-          setOptimisticUpdates(prev => {
-            const newMap = new Map(prev);
-            newMap.delete(tempDebt.id!);
-            return newMap;
-          });
-        }
-        
-        setDebtHistory(prev => prev.filter(debt => debt.id !== tempDebt.id));
-        
-        if (debtSummary) {
-          setDebtSummary(prev => prev ? {
-            ...prev,
-            totalUnpaid: prev.totalUnpaid - amount
-          } : prev);
-        }
-        
-        setSelectedUser(prev => prev ? {
-          ...prev,
-          debt: Math.max(0, (prev.debt || 0) - amount)
-        } : prev);
-        
-        setUsers(prevUsers => 
-          prevUsers.map(user => 
-            user.id === selectedUser.id 
-              ? { ...user, debt: Math.max(0, (user.debt || 0) - amount) }
-              : user
-          )
-        );
-        
+
+      if (!result) {
         toast.error('Erreur lors de l\'ajout de la dette');
+        return;
       }
-      
+
+      toast.success(`Dette ajoutée avec succès à ${username}`);
+      if (getOpenUserId() === userId) {
+        setNewDebt({ amount: '', description: '' });
+      }
+      await fetchUserDetails(userId);
     } catch (err) {
       console.error('💥 [handleAddDebt] Erreur:', err);
       toast.error('Erreur lors de l\'ajout de la dette');
@@ -1336,7 +1236,7 @@ const Users: React.FC = () => {
                 <div className="bg-red-50 p-3 rounded-lg">
                   <p className="text-sm text-gray-600">Total des dettes à régler :</p>
                   <p className="text-xl font-bold text-red-600">
-                    {debtSummary ? debtSummary.totalUnpaid.toFixed(2) : '0.00'} €
+                    {debtSummary ? `${debtSummary.totalUnpaid.toFixed(2)} €` : '…'}
                   </p>
                 </div>
                 
@@ -1360,14 +1260,6 @@ const Users: React.FC = () => {
                         Révoquer droits admin
                       </button>
                     )}
-                    
-                    <button 
-                      onClick={() => handleDeleteUser(selectedUser.id)}
-                      className="px-3 py-1 bg-gradient-to-r from-red-600 to-red-500 text-white rounded-md hover:opacity-90 transition-opacity flex items-center gap-1 text-sm"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
-                      Supprimer le compte
-                    </button>
                   </div>
                 </div>
                 
@@ -1486,18 +1378,11 @@ const Users: React.FC = () => {
                               <>
                                 <div className="flex-1 mb-2 sm:mb-0">
                                   {debt.order_id && debtOrders[debt.order_id] ? (
-                                    <>
-                                      <div className="text-sm font-medium">
-                                        Commande du {formatDate(debtOrders[debt.order_id]!.created_at)}
-                                      </div>
-                                      <div className="mt-1 text-sm text-gray-700 whitespace-pre-line">
-                                        {(debtOrders[debt.order_id]!.order_items || []).length > 0
-                                          ? (debtOrders[debt.order_id]!.order_items || []).map(item =>
-                                              `${item.quantity}x ${item.products?.name || 'Produit inconnu'} - ${(item.unit_price || 0).toFixed(2)} €`
-                                            ).join('\n')
-                                          : 'Aucun produit'}
-                                      </div>
-                                    </>
+                                    <OrderDebtDetail
+                                      date={formatDate(debtOrders[debt.order_id]!.created_at)}
+                                      amount={debt.amount || 0}
+                                      items={debtOrders[debt.order_id]!.order_items}
+                                    />
                                   ) : (
                                     <>
                                       {/* Le trigger nomme les dettes de commande « Commande #<uuid> - … » :
@@ -1521,7 +1406,10 @@ const Users: React.FC = () => {
                                      'Payée'}
                                   </span>
                                   
-                                  <span className="font-medium text-red-600">{(debt.amount || 0).toFixed(2)} €</span>
+                                  {/* Le montant d'une commande est déjà écrit au-dessus de ses articles */}
+                                  {!(debt.order_id && debtOrders[debt.order_id]) && (
+                                    <span className="font-medium text-red-600">{(debt.amount || 0).toFixed(2)} €</span>
+                                  )}
                                   
                                   {debt.status === 'unpaid' && debt.id && (
                                     <div className="flex gap-2">
@@ -1558,6 +1446,17 @@ const Users: React.FC = () => {
                       </div>
                     )}
                   </div>
+                </div>
+
+                {/* Loin des droits admin et de l'ajout de dette : action irréversible */}
+                <div className="mt-10 border-t pt-4">
+                  <button 
+                    onClick={() => handleDeleteUser(selectedUser.id)}
+                    className="px-3 py-1 bg-gradient-to-r from-red-600 to-red-500 text-white rounded-md hover:opacity-90 transition-opacity flex items-center gap-1 text-sm"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                    Supprimer le compte
+                  </button>
                 </div>
               </div>
             </div>

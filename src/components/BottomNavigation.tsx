@@ -29,17 +29,17 @@ export function BottomNavigation() {
   }
 
   const ic = (active: boolean) => ({
-    color: active ? '#f2750a' : '#94a3b8',
+    color: active ? '#bc4508' : '#64748b',
     strokeWidth: active ? 2.2 : 1.8,
   })
 
   const labelCls = (active: boolean) =>
     `text-[11px] font-semibold mt-1 tracking-wide transition-colors duration-200 ${
-      active ? 'text-orange-500' : 'text-slate-400'
+      active ? 'text-primary-700' : 'text-slate-500'
     }`
 
   const dotCls = (active: boolean) =>
-    `mt-0.5 h-1 w-1 rounded-full bg-orange-500 transition-all duration-200 ${
+    `mt-0.5 h-1 w-1 rounded-full bg-primary-700 transition-all duration-200 ${
       active ? 'opacity-100 scale-100' : 'opacity-0 scale-0'
     }`
 

@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 import type { Product, Category } from '../lib/mockData'
 import { toast } from 'react-hot-toast'
 import { usePageReload } from '../hooks/usePageReload'
+import { ConfirmSheet } from '../components/ui/ConfirmSheet'
 import { useProductSubscription } from '../hooks/useProductSubscription'
 
 interface CartItem {
@@ -21,6 +22,7 @@ export function Commande() {
   const [cart, setCart] = useState<CartItem[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   // Verrou synchrone anti double-soumission : le state `submitting` ne change qu'au
   // rendu suivant, donc deux clics dans la même frame le liraient encore à false.
   const submittingRef = useRef(false)
@@ -167,8 +169,8 @@ export function Commande() {
     return cart.reduce((total: number, item: CartItem) => total + (item.product.price * item.quantity), 0)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async () => {
+    setConfirmOpen(false)
     if (submittingRef.current) return
     if (cart.length === 0) return
     if (!user) {
@@ -294,7 +296,7 @@ export function Commande() {
                         {product.description && (
                           <p className="text-sm text-gray-500 mb-2">{product.description}</p>
                         )}
-                        <p className="text-lg font-semibold text-primary-600">{product.price.toFixed(2)} €</p>
+                        <p className="text-lg font-semibold text-primary-700">{product.price.toFixed(2)} €</p>
                       </div>
                     </div>
                     
@@ -322,11 +324,11 @@ export function Commande() {
                                     Rupture de stock
                                   </span>
                                 ) : isLowStock ? (
-                                  <span className="text-xs text-orange-600 font-medium">
+                                  <span className="text-xs text-orange-700 font-medium">
                                     Plus que {variant.quantity}
                                   </span>
                                 ) : (
-                                  <span className="text-xs text-green-600 font-medium">
+                                  <span className="text-xs text-green-700 font-medium">
                                     {variant.quantity} disponibles
                                   </span>
                                 )}
@@ -381,7 +383,7 @@ export function Commande() {
                           <p className="text-sm text-gray-500">{product.description}</p>
                         )}
                         <div className="flex items-center justify-between">
-                          <p className="text-lg font-semibold text-primary-600">{product.price.toFixed(2)} €</p>
+                          <p className="text-lg font-semibold text-primary-700">{product.price.toFixed(2)} €</p>
                           {product.stock_enabled && (
                             <div className="ml-2">
                               {product.stock_quantity === 0 ? (
@@ -389,11 +391,11 @@ export function Commande() {
                                   Rupture de stock
                                 </span>
                               ) : product.stock_quantity && product.stock_quantity <= 3 ? (
-                                <span className="text-xs text-orange-600 font-medium">
+                                <span className="text-xs text-orange-700 font-medium">
                                   Plus que {product.stock_quantity}
                                 </span>
                               ) : (
-                                <span className="text-xs text-green-600 font-medium">
+                                <span className="text-xs text-green-700 font-medium">
                                   {product.stock_quantity} en stock
                                 </span>
                               )}
@@ -442,10 +444,22 @@ export function Commande() {
       {/* Ajouter un espace supplémentaire en bas de la page */}
       <div className="pb-8"></div>
 
-      {cart.length > 0 && createPortal(
+      <ConfirmSheet
+        open={confirmOpen}
+        title={`Ajouter ${getCartTotal().toFixed(2).replace('.', ',')} € à tes dettes ?`}
+        description={cart.map(({ quantity, product, selectedVariant }) =>
+          `${quantity} × ${product.name}${selectedVariant ? ` (${selectedVariant})` : ''}`
+        ).join(', ')}
+        confirmLabel="Commander"
+        cancelLabel="Modifier"
+        onConfirm={handleSubmit}
+        onCancel={() => setConfirmOpen(false)}
+      />
+
+      {cart.length > 0 && !confirmOpen && createPortal(
         <div className="anim-popIn fixed bottom-24 left-0 right-0 z-[70] flex justify-center">
           <button
-            onClick={handleSubmit}
+            onClick={() => setConfirmOpen(true)}
             disabled={cart.length === 0 || submitting || !user}
             className="btn-primary flex items-center space-x-3 shadow-xl disabled:opacity-50 px-6 py-3 rounded-2xl text-white font-semibold text-base"
             type="button"

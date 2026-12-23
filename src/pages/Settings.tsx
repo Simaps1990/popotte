@@ -245,14 +245,14 @@ const Settings = () => {
         <div className="space-y-6">
           {currentAdminStatus && (
             <div className="anim-fadeInUp delay-1">
-              <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-3">Comptabilité</h2>
+              <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-widest mb-3">Comptabilité</h2>
               <DebtSummaryPanel className="mb-3" />
               <PendingDebtSummaryPanel className="mb-3" />
             </div>
           )}
 
           <div className="anim-fadeInUp delay-2">
-            <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-3">Gestion du site</h2>
+            <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-widest mb-3">Gestion du site</h2>
             <div className="space-y-2">
 
               {currentAdminStatus && (
@@ -331,7 +331,7 @@ const Settings = () => {
                   </div>
                   <div className="flex-1">
                     <p className="font-semibold text-red-700">Se déconnecter</p>
-                    <p className="text-sm text-red-400">Quitter l'application</p>
+                    <p className="text-sm text-red-600">Quitter l'application</p>
                   </div>
                   <ChevronRight size={18} className="text-red-300" />
                 </div>

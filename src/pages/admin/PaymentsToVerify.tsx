@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import AdminPaymentNotificationCard from "../../components/admin/AdminPaymentNotificationCard";
 import { useRealTimeSubscriptions, useCacheInvalidation } from "../../hooks/useRealTimeSubscriptions";
+import { ConfirmSheet } from '../../components/ui/ConfirmSheet';
 import { toast } from 'react-hot-toast';
 
 interface PaymentNotification {
@@ -19,6 +20,7 @@ const PaymentsToVerify: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [processing, setProcessing] = useState<string | null>(null);
+  const [toRefuse, setToRefuse] = useState<PaymentNotification | null>(null);
 
   // Hook pour l'invalidation du cache
   const { invalidateCache } = useCacheInvalidation();
@@ -106,7 +108,7 @@ const PaymentsToVerify: React.FC = () => {
         toast.error('Erreur lors de l\'annulation : ' + error.message);
       } else {
         // Succès confirmé côté serveur uniquement
-        toast.success('Notification supprimée');
+        toast.success('Paiement refusé');
         // Forcer une actualisation pour s'assurer de la cohérence
         await fetchNotifications();
       }
@@ -174,7 +176,7 @@ const PaymentsToVerify: React.FC = () => {
               userName={notif.user_full_name || notif.user_username || notif.user_email}
               userEmail={notif.user_email}
               onConfirm={() => handleValidate(notif.notification_id)}
-              onDelete={() => handleCancel(notif.notification_id)}
+              onDelete={() => setToRefuse(notif)}
               processing={processing === notif.notification_id}
             />
           ))}
@@ -182,6 +184,17 @@ const PaymentsToVerify: React.FC = () => {
       )}
     </div>
   </main>
+  {toRefuse && (
+    <ConfirmSheet
+      open
+      danger
+      title={`Refuser le paiement de ${parseFloat(toRefuse.total_amount).toFixed(2).replace('.', ',')} € ?`}
+      description={`La déclaration de ${toRefuse.user_full_name || toRefuse.user_username || toRefuse.user_email} sera supprimée.`}
+      confirmLabel="Refuser le paiement"
+      onConfirm={() => { handleCancel(toRefuse.notification_id); setToRefuse(null); }}
+      onCancel={() => setToRefuse(null)}
+    />
+  )}
 </div>
 
   );

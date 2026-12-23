@@ -73,30 +73,25 @@ export const debtService = {
     return summary;
   },
 
-  async getGlobalDebtSummary(): Promise<{ totalUnpaid: number; totalPending: number; totalPaid: number }> {
+  async getGlobalDebtSummary(): Promise<{ totalUnpaid: number; totalPending: number }> {
     try {
-      const { data: allDebts, error } = await supabase
+      // Supabase renvoie 1000 lignes au plus : demander aussi les dettes payées
+      // ferait disparaître les impayés les plus anciens du total.
+      // ponytail: au-delà de 1000 dettes non payées, faire la somme dans une fonction SQL.
+      const { data, error } = await supabase
         .from('debts')
-        .select('id, amount, status, user_id, description, created_at, updated_at, order_id')
-        .order('created_at', { ascending: false });
+        .select('amount, status')
+        .in('status', [DebtStatus.UNPAID, DebtStatus.PAYMENT_PENDING, 'pending']);
 
       if (error) throw error;
 
-      const summary = {
-        totalUnpaid: 0,
-        totalPending: 0,
-        totalPaid: 0,
-      };
+      const summary = { totalUnpaid: 0, totalPending: 0 };
 
-      (allDebts || []).forEach((row: any) => {
-        const debt = mapDebt(row);
-
+      (data || []).map(mapDebt).forEach((debt: Debt) => {
         if (debt.status === DebtStatus.UNPAID) {
           summary.totalUnpaid += debt.amount;
-        } else if (debt.status === DebtStatus.PAYMENT_PENDING) {
+        } else {
           summary.totalPending += debt.amount;
-        } else if (debt.status === DebtStatus.PAID) {
-          summary.totalPaid += debt.amount;
         }
       });
 

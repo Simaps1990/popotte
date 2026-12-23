@@ -447,23 +447,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { error: new Error('Utilisateur non connecté') }
       }
       
-      // Extraire les données pour les métadonnées utilisateur
-      const userMetadata = {
-        username: profileData.username,
-        full_name: `${profileData.first_name || ''} ${profileData.last_name || ''}`.trim()
-      }
-      
-      // 1. Mettre à jour les métadonnées utilisateur
-      const { error: metadataError } = await supabase.auth.updateUser({
-        data: userMetadata
-      })
-      
-      if (metadataError) {
-        logger.error('Erreur lors de la mise à jour des métadonnées:', metadataError)
-        return { error: metadataError }
-      }
-      
-      // 2. Mettre à jour secure_profiles (table principale)
+      // 1. Mettre à jour secure_profiles (table principale)
       let secureData = null;
       let secureError = null;
       
@@ -483,11 +467,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         secureData = secureResult.data;
         secureError = secureResult.error;
         
-        if (secureError) {
-          logger.warn('Erreur lors de la mise à jour du profil dans secure_profiles:', secureError);
-        }
       } catch (error) {
-        logger.warn('Exception lors de la mise à jour de secure_profiles:', error);
+        secureError = error;
+      }
+
+      // Rien n'est enregistré (pseudo déjà pris, coupure réseau…) : le dire
+      if (secureError) {
+        logger.error('Erreur lors de la mise à jour du profil dans secure_profiles:', secureError);
+        return { error: secureError };
+      }
+
+      // Extraire les données pour les métadonnées utilisateur
+      const userMetadata = {
+        username: profileData.username,
+        full_name: `${profileData.first_name || ''} ${profileData.last_name || ''}`.trim()
+      }
+      
+      // 2. Mettre à jour les métadonnées utilisateur
+      const { error: metadataError } = await supabase.auth.updateUser({
+        data: userMetadata
+      })
+      
+      if (metadataError) {
+        logger.error('Erreur lors de la mise à jour des métadonnées:', metadataError)
+        return { error: metadataError }
       }
       
       // Note: `profiles` n'a pas de colonne `user_id` (seulement `id`, la vraie FK vers
