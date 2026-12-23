@@ -17,6 +17,11 @@ DECLARE
   new_roles TEXT[];
   result JSON;
 BEGIN
+  -- Réservé aux admins
+  IF NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin') THEN
+    RAISE EXCEPTION 'Accès refusé : réservé aux administrateurs' USING ERRCODE = '42501';
+  END IF;
+
   -- Vérifier que le rôle est valide
   IF new_role NOT IN ('admin', 'user') THEN
     RETURN json_build_object(
@@ -124,6 +129,7 @@ END;
 $$;
 
 -- Accorder les permissions nécessaires
+REVOKE EXECUTE ON FUNCTION update_user_admin_role(UUID, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION update_user_admin_role(UUID, TEXT) TO authenticated;
 
 -- Fonction de test pour vérifier le bon fonctionnement
