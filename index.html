@@ -14,6 +14,16 @@
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
+      // Au retour dans l'appli, passer à la version en ligne si elle a changé.
+      // Seulement sur les pages où rien n'est en cours de saisie (panier, formulaires).
+      document.addEventListener('visibilitychange', async () => {
+        if (document.hidden || !['/', '/parametres'].includes(location.pathname)) return;
+        const actuelle = document.querySelector('script[src*="/assets/index-"]')?.getAttribute('src');
+        const enLigne = await fetch('/?maj=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).catch(() => '');
+        if (actuelle && enLigne.includes('/assets/index-') && !enLigne.includes(actuelle)) import('/maj.js');
+      });
+      window.addEventListener('vite:preloadError', () => import('/maj.js'));
+
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', async () => {
           try {

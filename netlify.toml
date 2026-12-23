@@ -19,6 +19,12 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
 
+# Fichier d'une ancienne version : recharger l'appli au lieu de renvoyer la page d'accueil (écran blanc)
+[[redirects]]
+  from = "/assets/*"
+  to = "/maj.js"
+  status = 200
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
