@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { Calendar, X } from 'lucide-react'
+import { Podium } from '../components/Podium'
 import { getNews, type NewsPost } from '../lib/supabase'
 import { useRealTimeSubscriptions, useCacheInvalidation } from '../hooks/useRealTimeSubscriptions'
 
@@ -125,6 +126,7 @@ export function Home() {
       
       <div className="w-full py-4 pb-0">
         <div className="flex flex-col space-y-4">
+          <Podium />
           <h1 className="text-2xl font-bold text-[#10182a] text-center mb-4">Les nouveautés de la popote</h1>
           
           {loading ? (

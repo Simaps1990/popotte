@@ -1,6 +1,13 @@
 import { supabase } from '../lib/supabaseClient';
 import { DebtStatus, Debt, DebtSummary } from '../types/debt';
 
+export interface PodiumRow {
+  rang: number;
+  username: string;
+  total: number;
+  moi: boolean;
+}
+
 const normalizeDebtStatus = (status?: string | null): DebtStatus => {
   switch (status) {
     case DebtStatus.UNPAID:
@@ -71,6 +78,16 @@ export const debtService = {
     });
 
     return summary;
+  },
+
+  // Les 3 plus gros payeurs de l'année, plus la ligne de la personne connectée (sql/get_podium.sql).
+  async getPodium(): Promise<PodiumRow[] | null> {
+    const { data, error } = await supabase.rpc('get_podium');
+    if (error) {
+      console.error('Podium indisponible:', error);
+      return null;
+    }
+    return (data || []).map((row: PodiumRow) => ({ ...row, total: Number(row.total) }));
   },
 
   async getGlobalDebtSummary(): Promise<{ totalUnpaid: number; totalPending: number }> {

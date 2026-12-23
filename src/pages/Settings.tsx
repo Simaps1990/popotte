@@ -10,6 +10,7 @@ import {
   changePassword as changePasswordService,
   getCurrentUserWithProfile
 } from '../services/settingsService';
+import { MonTotal } from '../components/Podium';
 import { DebtSummaryPanel } from '../components/DebtSummaryPanel';
 import { PendingDebtSummaryPanel } from '../components/PendingDebtSummaryPanel';
 // importation supprimée : la logique de rafraîchissement manuel est désormais obsolète.
@@ -243,6 +244,8 @@ const Settings = () => {
         <h1 className="text-2xl font-bold text-gray-900 anim-fadeInUp">Paramètres</h1>
 
         <div className="space-y-6">
+          <MonTotal />
+
           {currentAdminStatus && (
             <div className="anim-fadeInUp delay-1">
               <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-widest mb-3">Comptabilité</h2>
