@@ -119,6 +119,26 @@ export const debtService = {
     }
   },
 
+  // Total validé dans l'année, tous comptes confondus (admins : RLS). Même règle que le podium :
+  // dettes `paid`, à la date de validation (`updated_at`), heure de Paris (UTC+1 au 1er janvier).
+  // ponytail: une requête par tranche de 1000 (limite Supabase), fonction SQL si ça devient lent.
+  async getPaidTotal(annee: number): Promise<number> {
+    let total = 0;
+    for (let debut = 0; ; debut += 1000) {
+      const { data, error } = await supabase
+        .from('debts')
+        .select('amount')
+        .eq('status', DebtStatus.PAID)
+        .gte('updated_at', `${annee - 1}-12-31T23:00:00Z`)
+        .lt('updated_at', `${annee}-12-31T23:00:00Z`)
+        .order('id')
+        .range(debut, debut + 999);
+      if (error) throw error;
+      data.forEach(({ amount }: { amount: number }) => { total += Number(amount) || 0; });
+      if (data.length < 1000) return total;
+    }
+  },
+
   async markAsPaid(debtId: string, userId: string): Promise<boolean> {
     try {
       const { error } = await supabase

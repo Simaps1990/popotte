@@ -13,6 +13,7 @@ import {
 import { MonTotal } from '../components/Podium';
 import { DebtSummaryPanel } from '../components/DebtSummaryPanel';
 import { PendingDebtSummaryPanel } from '../components/PendingDebtSummaryPanel';
+import { PaidByYearPanel } from '../components/PaidByYearPanel';
 // importation supprimée : la logique de rafraîchissement manuel est désormais obsolète.
 import '../styles/cards.css';
 
@@ -251,6 +252,7 @@ const Settings = () => {
               <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-widest mb-3">Comptabilité</h2>
               <DebtSummaryPanel className="mb-3" />
               <PendingDebtSummaryPanel className="mb-3" />
+              <PaidByYearPanel />
             </div>
           )}
 
